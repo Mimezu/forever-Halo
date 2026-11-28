@@ -810,12 +810,16 @@ local function RingKeysStale(keySig)
     return false
 end
 
+-- A ring on screen (also what the Halo window's pad waits for: the ring's own buttons pass)
+function H.RingIsOpen()
+    local ringState = H.RingState
+    return button:IsShown() or (ringState and ringState.phase ~= nil and ringState.phase ~= "close") or false
+end
+
 function H.Compile()
     if InCombatLockdown() then H.OutOfCombat("compile", H.RunCompile); return end
     -- Never swap a ring's contents while it is open: what you see is what you use.
-    local ringState = H.RingState
-    local ringOpen = ringState and ringState.phase ~= nil and ringState.phase ~= "close"
-    if button:IsShown() or ringOpen then
+    if H.RingIsOpen() then
         H.compileInfo.waiting = true
         C_Timer.After(0.5, H.RequestCompile)
         return

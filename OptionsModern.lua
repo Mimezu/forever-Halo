@@ -128,6 +128,7 @@ local function StepGroup(parent, x, y, valueWidth, onStep)
     stepper.value = group:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     stepper.value:SetPoint("CENTER", 0, 0)
     stepper.value:SetWidth(valueWidth); stepper.value:SetJustifyH("CENTER")
+    group.padNudge = onStep   -- (the pad: one value row, left / right step it)
     return stepper
 end
 

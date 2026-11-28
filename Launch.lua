@@ -102,6 +102,7 @@ end
 function H.StopWindowKeyCapture()
     if capturing then capturing:StopCapture() end
 end
+function H.WindowKeyCapturing() return capturing ~= nil end
 
 -- A fight starting mid-capture: stop while gamepad input can still be switched off.
 local guard = CreateFrame("Frame")

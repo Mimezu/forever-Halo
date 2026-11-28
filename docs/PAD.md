@@ -19,6 +19,8 @@ Attach `MimezuPad` to it and to `HaloPlacer`. The ring itself (Ring.lua, Secure.
 | Placer | – | Done | Done (as its right-click) | – | – | none |
 
 L1 / R1: the three tabs, wrapping. No row has X or R3. Side tabs and the title bar X are `padSkip`.
+Legend words: Pick, Back, Remove (Y), Tabs, Rings (L2 / R2). It sits on the footer line; the Styles hint
+hides while it shows.
 
 ## Halo-side hooks
 - `busy`: a key capture is on (`K.Capturing()` or the window key's, needs an `H.WindowKeyCapturing()`),
@@ -28,14 +30,13 @@ L1 / R1: the three tabs, wrapping. No row has X or R3. Side tabs and the title b
 - Value rows: `Stepper` / `StepGroup` get one frame over `- value +` with `padNudge`; `- +` get `padSkip`.
 - `pad:Rescope()` on popup open / close, macro editor, foreign bar, layout switch, tab change.
 
-## Library needs
-1. **Close a popup our way**: `closePopup(frame)` (Halo closes one submenu level, or all + its catcher).
-2. **Focus back to the opener** when a popup closes (the +, Style...), not the page's first control.
-3. **`MimezuPad.Collect(root, out)`** exported, so a `controls` provider can scan part of a page
-   (another character's ring: the list + the bar, not the locked editor under it).
-4. **Pad cursor**: with `IsGamePadCursorControlEnabled()` on, the cursor moving puts the ring to sleep,
-   then A only wakes it and the cursor's click is lost. Pass on asleep presses in cursor mode.
-5. Later: a `padMove(dir)` hook taking all four D-pad directions (the placer moving with the D-pad).
+- Each popup level has `padBack` (one level closes). The `controls` provider is `MimezuPad.Collect`
+  minus what a shown overlay covers (another character's ring: its bar, not the locked editor).
+- L2 / R2: `H.StepRing` (tested), the list's order, closed folders left out, wrapping.
+
+## From the library (v2)
+`padBack`, focus back to the opener, `Collect`, gamepad cursor mode. Not tonight: `padMove`
+(the placer moving with the D-pad), so the placer has A / B only.
 
 ## Differences from the contract (not changed)
 - Key capture records any pad button, B too: no pad way to cancel or clear (Esc / Backspace only).

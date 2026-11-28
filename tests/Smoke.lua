@@ -1735,4 +1735,20 @@ check(opened == "", "it runs /halo")
 SlashCmdList.HALO, SlashCmdList.HALO_TEST_OLD = SlashCmdList.HALO_TEST_OLD, nil
 C_AddOns = oldAddOns
 
+-- Pad: L2 / R2 step the rings in the list's order, closed folders left out -----------------------
+do
+    local groups = {
+        { key = "mine", rings = { { id = 1 }, { id = 2 } } },
+        { key = "all", rings = { { id = 3 } } },
+        { key = "Other-Realm", foreign = true, rings = { { id = 4 } } },
+    }
+    local S = H.StepRing
+    check(S(groups, {}, 1, 1) == 2 and S(groups, {}, 2, 1) == 3, "R2: the next ring, into the next folder")
+    check(S(groups, {}, 3, 1) == 1 and S(groups, {}, 1, -1) == 3, "wraps; another character's folder starts closed")
+    check(S(groups, { ["Other-Realm"] = false }, 3, 1) == 4, "an opened folder's rings count")
+    check(S(groups, { mine = true }, 3, 1) == 3, "a closed folder is skipped")
+    check(S(groups, {}, nil, 1) == 1 and S(groups, {}, 4, -1) == 3, "none shown selected: the first (R2) or last (L2)")
+    check(S({ { key = "mine", rings = {} } }, {}, nil, 1) == nil, "no ring: nil")
+end
+
 print(("Halo smoke (with audit checks): %d checks passed"):format(assertions))

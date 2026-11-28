@@ -22,6 +22,8 @@ local pageFrames, tabs, pageRefresh = {}, {}, {}
 local layouts = {}
 local styleHint   -- the Styles tab's hint, on the window's footer line
 local selectedRing, selectedSlice
+local overlays = {}   -- { bar, under }: while bar is shown, the pad can't reach what is under it
+local pad         -- MimezuPad's handle for the window
 
 -- Building blocks (same family as Petal / Forever Names) ----------------------------------------
 local function Text(parent, text, x, y, template, width, color)
@@ -123,6 +125,12 @@ local function Stepper(parent, x, y, valueWidth, onStep)
     stepper.value:SetWidth(valueWidth)
     stepper.value:SetJustifyH("CENTER")
     stepper.plus = Button(parent, "+", x + 24 + valueWidth, y, 24, function() onStep(1) end)
+    -- (the pad: one value row, left / right step it; its - / + stay the mouse's)
+    stepper.row = CreateFrame("Frame", nil, parent)
+    stepper.row:SetPoint("TOPLEFT", x, y)
+    stepper.row:SetSize(48 + valueWidth, 22)
+    stepper.row.padNudge = onStep
+    stepper.minus.padSkip, stepper.plus.padSkip = true, true
     return stepper
 end
 local function EditBox(parent, x, y, width, onCommit)
@@ -365,6 +373,11 @@ local function PopupPanel(level)
     panel:SetClampedToScreen(true)
     skin.Panel(panel)
     panel.level, panel.rows = level, {}
+    -- (B on the pad: this level closes, the menu under it stays)
+    panel.padBack = function()
+        if level > 1 then ClosePopupFrom(level) else ClosePopup() end
+        return true
+    end
     panel:Hide()
     popup.panels[level] = panel
     return panel
@@ -647,6 +660,30 @@ function H.RingGroups()
     return groups
 end
 
+-- The ring before or after selected (dir -1 / 1) in the list's order, its closed folders left
+-- out (L2 / R2 on the pad). Wraps; nil when the list shows no ring.
+-- This character's and everyone's folders start open, other characters' closed.
+local function FolderClosed(folders, group)
+    local closed = folders[group.key]
+    if closed == nil then closed = group.foreign == true end
+    return closed
+end
+
+function H.StepRing(groups, folders, selected, dir)
+    local shown, at = {}, nil
+    for _, group in ipairs(groups) do
+        if not FolderClosed(folders, group) then
+            for _, ring in ipairs(group.rings) do
+                shown[#shown + 1] = ring.id
+                if ring.id == selected then at = #shown end
+            end
+        end
+    end
+    if #shown == 0 then return nil end
+    if not at then return shown[dir < 0 and #shown or 1] end
+    return shown[(at - 1 + dir) % #shown + 1]
+end
+
 -- Rings page ---------------------------------------------------------------------------------------
 -- The parts both layouts share (ring list, ring canvas, banner, macro editor, actions) are built
 -- here; BuildRings arranges them as layout A, H.BuildRingsB (OptionsModern.lua) as layout B.
@@ -827,9 +864,7 @@ local function RingList(page, x, y, w, h, o)
         end
         local n, top = 0, 0
         for _, group in ipairs(groups) do
-            -- This character's and everyone's folders start open, other characters' closed.
-            local closed = H.db.window.folders[group.key]
-            if closed == nil then closed = group.foreign == true end
+            local closed = FolderClosed(H.db.window.folders, group)
             n = n + 1
             local head = Row(n)
             head.folderKey, head.folderClosed, head.ringID = group.key, closed, nil
@@ -1122,6 +1157,8 @@ local function RingCanvas(parent, x, y, w, h, o)
             pageRefresh[1]()
         end)
         b:SetScript("OnReceiveDrag", function(self) DropCursor(self.index) end)
+        -- (Y on the pad: what right-click does)
+        b.padY = function(self) if not DropCursor(self.index) then RemoveSlice(self.index) end end
         b:SetScript("OnDragStart", function(self)
             local ring = CurrentRing()
             if GetCursorInfo() or not (ring and ring.slices[self.index]) or layout.n < 2 then return end
@@ -1219,6 +1256,7 @@ local function ForeignBar(editor, EW)
     foreignBar:SetFrameLevel(editor:GetFrameLevel() + 30)
     foreignBar:EnableMouse(true)
     foreignBar:Hide()
+    overlays[#overlays + 1] = { bar = foreignBar, under = editor }   -- (the pad: the locked editor is out of reach)
     local dim = foreignBar:CreateTexture(nil, "BACKGROUND")
     dim:SetAllPoints()
     dim:SetColorTexture(0.05, 0.03, 0.02, 0.45)
@@ -1903,6 +1941,10 @@ function H.PlaceRing(key, title)
         done:SetSize(80, 22); done:SetPoint("TOP", placer, "BOTTOM", 0, -6); done:SetText("Done")
         if skin then skin.Button(done) end
         done:SetScript("OnClick", function() placer:Finish() end)
+        -- (the pad: A on Done, B does what right-click does)
+        if MimezuPad and MimezuPad.Attach then
+            MimezuPad.Attach(placer, { close = function() placer:Finish() end, footer = { placer, "BOTTOM", 0, -52 } })
+        end
         placer:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then placer:Finish() end end)
         function placer:Finish()
             local x, y = self:GetCenter()
@@ -1993,6 +2035,66 @@ SetLayout = function(id)
     if frame and frame:IsShown() then SelectPage(H.db.window.page or 1) end
 end
 
+-- The pad in the window (MimezuPad.lua, docs/PAD.md) ------------------------------------------------
+local function Within(f, root)
+    while f do
+        if f == root then return true end
+        f = f.GetParent and f:GetParent() or nil
+    end
+    return false
+end
+local function Overlaid(c)
+    for _, o in ipairs(overlays) do
+        if o.bar:IsShown() and Within(c, o.under) and not Within(c, o.bar) then return true end
+    end
+    return false
+end
+local function Page() return H.db.window.page or 1 end
+
+local function AttachPad()
+    if not (MimezuPad and MimezuPad.Attach) then return end
+    pad = MimezuPad.Attach(frame, {
+        tabs = function(dir) SelectPage((Page() - 1 + dir) % #PAGES + 1) end,
+        -- L2 / R2: the ring before / after on the Rings page
+        groups = function(dir, top)
+            if top or Page() ~= 1 then return false end
+            local id = H.StepRing(H.RingGroups(), H.db.window.folders, selectedRing, dir)
+            if not id then return false end
+            if id ~= selectedRing then
+                selectedRing, selectedSlice = id, nil
+                PlaySound(SOUNDKIT.U_CHAT_SCROLL_BUTTON)
+                pageRefresh[1]()
+            end
+            return true
+        end,
+        hasGroups = function(top) return not top and Page() == 1 end,
+        close = function() userClose = true; frame:Hide() end,
+        -- (the deepest menu level, else the macro editor)
+        popup = function()
+            for i = #popup.panels, 1, -1 do
+                if popup.panels[i]:IsShown() then return popup.panels[i] end
+            end
+            if macroEditor and macroEditor:IsShown() then return macroEditor end
+        end,
+        controls = function()
+            local out = {}
+            for _, c in ipairs(MimezuPad.Collect(frame, {})) do
+                if not Overlaid(c) then out[#out + 1] = c end
+            end
+            return out
+        end,
+        -- (a key being set, a ring open or Blizzard's colour picker: every press passes on)
+        busy = function()
+            return capturing ~= nil or H.WindowKeyCapturing() or H.RingIsOpen()
+                or (ColorPickerFrame ~= nil and ColorPickerFrame:IsShown())
+        end,
+        footer = { frame, "BOTTOMLEFT", 26, 16 },
+        words = { PAD4 = "Remove", PADTRIGGERS = "Rings" },
+        -- (the legend takes the Styles hint's place)
+        onActive = function(on) if styleHint then styleHint:SetAlpha(on and 0 or 1) end end,
+    })
+end
+
 local function Build()
     skin = H.Skin
     frame = CreateFrame("Frame", "HaloOptions", UIParent, "BackdropTemplate")
@@ -2014,7 +2116,10 @@ local function Build()
     local heading = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     heading:SetText("Halo")
     local _, xButton = skin.Frame(frame, heading)
-    if xButton then xButton:HookScript("PreClick", function() userClose = true end) end
+    if xButton then
+        xButton:HookScript("PreClick", function() userClose = true end)
+        xButton.padSkip = true   -- (Close and B do the same)
+    end
     hooksecurefunc(frame, "StopMovingOrSizing", function(self)
         local p, _, rel, x, y = self:GetPoint()
         H.db.window.point = { p, nil, rel, x, y }
@@ -2069,6 +2174,7 @@ local function Build()
         tab.selected = tab:CreateTexture(nil, "OVERLAY")
         tab.selected:SetAtlas("common-sidetab-selected", true)
         tab.selected:SetPoint("CENTER")
+        tab.padSkip = true   -- (the pad steps the tabs with L1 / R1)
         local hover = tab:CreateTexture(nil, "HIGHLIGHT")
         hover:SetAtlas("common-sidetab-hover", true)
         hover:SetPoint("CENTER")
@@ -2127,6 +2233,7 @@ local function Build()
         PlaySound(SOUNDKIT.IG_SPELLBOOK_CLOSE)
         if macroEditor then macroEditor:Hide() end
     end)
+    AttachPad()
 end
 
 -- One refresh per frame at most, only while open.
