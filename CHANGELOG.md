@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.44 — 2026-11-28
+
+- **Addons** in the Add menu: a slice opens one of our own addons' main window (Companion Journal, My journal, Gamepad Companion, Frame Gambit, BindCards...), as its slash command does. Name and icon from the addon. Loaded addons only. MimezuAddons.lua, the same list as Gamepad Companion's
+
 ## 0.9.42 — 2026-11-25
 
 - Ring keys stay bound and are only rewritten, never all cleared and bound again: rebinding could pick up another addon's leftover gamepad function (Mute ran Focus UI)

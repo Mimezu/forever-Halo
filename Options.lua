@@ -552,6 +552,12 @@ local function AddMenu(owner)
         chat[#chat + 1] = { text = p.label, icon = p.icon, func = function() AddSlice({ kind = "chat", key = p.key }) end }
     end
     Group("Chat", chat)
+    local addons = {}
+    for _, e in ipairs(MimezuAddons and MimezuAddons.Available() or {}) do
+        addons[#addons + 1] = { text = MimezuAddons.Label(e), icon = MimezuAddons.Icon(e),
+            func = function() AddSlice({ kind = "addon", key = e.key }) end }
+    end
+    Group("Addons", addons)
     local rings = {}
     for _, other in ipairs(VisibleRings()) do
         if other.id ~= ring.id then

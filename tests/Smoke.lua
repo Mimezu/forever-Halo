@@ -268,7 +268,7 @@ end
 check(#frames > 0, "files loaded")
 local allowed = { Halo = true, SLASH_HALO1 = true, Halo_OpenOptions = true, HaloHeader = true, HaloButton = true,
     HaloKeys = true, HaloBindings = true, HaloRelay = true, HaloChordKeys = true, HaloRing = true, HaloStick = true, HaloStickCatcher = true,
-    BINDING_HEADER_HALO = true, BINDING_NAME_HALO_TOGGLE = true, HaloMinimapButton = true, MimezuFishing = true, MimezuChat = true }
+    BINDING_HEADER_HALO = true, BINDING_NAME_HALO_TOGGLE = true, HaloMinimapButton = true, MimezuFishing = true, MimezuChat = true, MimezuAddons = true }
 for k in pairs(_G) do
     if not before[k] then check(allowed[k], "unexpected global: " .. tostring(k)) end
 end
@@ -1718,5 +1718,21 @@ MimezuChat.Pick("guild")
 check(select(5, H.Kinds.chat.state(chatSlice)) == true, "the picked Chat slice is lit")
 check(select(5, H.Kinds.chat.state({ kind = "chat", key = "party" })) == false, "another is not")
 MimezuChat.SetKeeper(nil)
+-- Addon slices (MimezuAddons.lua, shared with Gamepad Companion): the addon's command, as typed
+local addonSlice = { kind = "addon", key = "halo" }
+check(H.Kinds.addon.attr(addonSlice).macrotext == '/run MimezuAddons.Open("halo")', "an Addon slice runs its command")
+local oldAddOns = C_AddOns
+C_AddOns = { IsAddOnLoaded = function(name) return name == "Halo" end,
+    GetAddOnMetadata = function(name, field)
+        if name == "Halo" then return ({ Title = "Halo", IconTexture = "Interface\Icons\Spell_Holy_Aspiration" })[field] end
+    end }
+check((H.Kinds.addon.info(addonSlice)) == "Halo", "an Addon slice is named from its .toc")
+check(H.Kinds.addon.known(addonSlice) and not H.Kinds.addon.known({ kind = "addon", key = "bindcards" }), "only loaded addons")
+local opened
+SlashCmdList.HALO_TEST_OLD, SlashCmdList.HALO = SlashCmdList.HALO, function(msg) opened = msg end
+MimezuAddons.Open("halo")
+check(opened == "", "it runs /halo")
+SlashCmdList.HALO, SlashCmdList.HALO_TEST_OLD = SlashCmdList.HALO_TEST_OLD, nil
+C_AddOns = oldAddOns
 
 print(("Halo smoke (with audit checks): %d checks passed"):format(assertions))

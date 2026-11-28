@@ -458,6 +458,24 @@ K.chat = {
     state = function(s) return nil, nil, nil, true, MimezuChat ~= nil and MimezuChat.IsOn(s.key) end,
 }
 
+-- Our own addons' main windows: MimezuAddons.lua, the same file and list as Gamepad Companion's
+-- Addons actions. The slice runs the addon's slash command, as typed (/cj, /gpc...).
+K.addon = {
+    label = "Addon",
+    info = function(s)
+        local lib = MimezuAddons
+        local e = lib and lib.Get(s.key)
+        return e and lib.Label(e) or "Addon", e and lib.Icon(e) or QUESTION
+    end,
+    known = function(s)
+        local lib = MimezuAddons
+        return lib ~= nil and lib.Loaded(lib.Get(s.key))
+    end,
+    attr = function(s)
+        return { type = "macro", macrotext = MimezuAddons and MimezuAddons.Macro(s.key) or "" }
+    end,
+}
+
 K.ring = {
     label = "Ring",
     info = function(s)

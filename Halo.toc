@@ -2,7 +2,7 @@
 ## Title: Halo
 ## Notes: Small radial menus for potions, mounts, pets and other quick actions. Keyboard, mouse and gamepad.
 ## Author: Mimezu
-## Version: 0.9.43
+## Version: 0.9.44
 ## SavedVariables: HaloDB
 ## OptionalDeps: FrameGambit
 ## AddonCompartmentFunc: Halo_OpenOptions
@@ -11,6 +11,7 @@
 
 MimezuFishing.lua
 MimezuChat.lua
+MimezuAddons.lua
 Core.lua
 Actions.lua
 Secure.lua
