@@ -442,6 +442,22 @@ K.trinket = {
     end,
 }
 
+-- Where your next talk goes (Say, Party, Guild...) and how (Voice, Normal words): MimezuChat.lua,
+-- the same file and list as Gamepad Companion's Chat actions. The slice only saves the pick (RP
+-- Voice keeps it); WoW Helper types "/p " before the next talk. Lit while it is the pick.
+K.chat = {
+    label = "Chat",
+    info = function(s)
+        local p = MimezuChat and MimezuChat.Get(s.key)
+        return p and p.label or "Chat", p and p.icon or QUESTION
+    end,
+    known = function(s) return MimezuChat ~= nil and MimezuChat.Get(s.key) ~= nil end,
+    attr = function(s)
+        return { type = "macro", macrotext = MimezuChat and MimezuChat.Macro(s.key) or "" }
+    end,
+    state = function(s) return nil, nil, nil, true, MimezuChat ~= nil and MimezuChat.IsOn(s.key) end,
+}
+
 K.ring = {
     label = "Ring",
     info = function(s)

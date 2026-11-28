@@ -547,6 +547,11 @@ local function AddMenu(owner)
     end
     markers[#markers + 1] = { text = "Clear marker", func = function() AddSlice({ kind = "marker", index = 0 }) end }
     Group("Target marker", markers)
+    local chat = {}
+    for _, p in ipairs(MimezuChat and MimezuChat.PICKS or {}) do
+        chat[#chat + 1] = { text = p.label, icon = p.icon, func = function() AddSlice({ kind = "chat", key = p.key }) end }
+    end
+    Group("Chat", chat)
     local rings = {}
     for _, other in ipairs(VisibleRings()) do
         if other.id ~= ring.id then

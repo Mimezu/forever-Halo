@@ -268,7 +268,7 @@ end
 check(#frames > 0, "files loaded")
 local allowed = { Halo = true, SLASH_HALO1 = true, Halo_OpenOptions = true, HaloHeader = true, HaloButton = true,
     HaloKeys = true, HaloBindings = true, HaloRelay = true, HaloChordKeys = true, HaloRing = true, HaloStick = true, HaloStickCatcher = true,
-    BINDING_HEADER_HALO = true, BINDING_NAME_HALO_TOGGLE = true, HaloMinimapButton = true, MimezuFishing = true }
+    BINDING_HEADER_HALO = true, BINDING_NAME_HALO_TOGGLE = true, HaloMinimapButton = true, MimezuFishing = true, MimezuChat = true }
 for k in pairs(_G) do
     if not before[k] then check(allowed[k], "unexpected global: " .. tostring(k)) end
 end
@@ -1708,4 +1708,15 @@ do
     minimapCheck:SetChecked(true); minimapCheck.scripts.OnClick(minimapCheck)
     check(H.MinimapShown() and mini.shown, "minimap switch on")
 end
+-- Chat slices (MimezuChat.lua, shared with Gamepad Companion and RP Voice): the pick's macro only
+local chatSlice = { kind = "chat", key = "guild" }
+check(H.Kinds.chat.attr(chatSlice).macrotext == '/run MimezuChat.Pick("guild")', "a Chat slice only picks")
+check((H.Kinds.chat.info(chatSlice)) == "Guild", "a Chat slice is named")
+local talkTo = nil
+MimezuChat.SetKeeper({ get = function() return talkTo, "voice" end, set = function(p) talkTo = p.key end })
+MimezuChat.Pick("guild")
+check(select(5, H.Kinds.chat.state(chatSlice)) == true, "the picked Chat slice is lit")
+check(select(5, H.Kinds.chat.state({ kind = "chat", key = "party" })) == false, "another is not")
+MimezuChat.SetKeeper(nil)
+
 print(("Halo smoke (with audit checks): %d checks passed"):format(assertions))
