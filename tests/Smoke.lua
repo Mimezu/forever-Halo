@@ -155,11 +155,16 @@ local function Mock(name)
     local methods = {
         SetScript = function(self, event, fn) self.scripts[event] = fn end,
         GetScript = function(self, event) return self.scripts[event] end,
-        HookScript = function(self, event, fn) self.scripts[event] = fn end,
+        -- (as the game: after the script already there)
+        HookScript = function(self, event, fn)
+            local old = self.scripts[event]
+            self.scripts[event] = old and function(...) old(...); fn(...) end or fn
+        end,
         CreateTexture = function() return Mock() end,
         CreateFontString = function() return Mock() end,
         CreateMaskTexture = function() return Mock() end,
         IsShown = function(self) return self.shown end,
+        IsVisible = function(self) return self.shown end,
         Show = function(self) self.shown = true; if self.scripts.OnShow then self.scripts.OnShow(self) end end,
         Hide = function(self) self.shown = false; if self.scripts.OnHide then self.scripts.OnHide(self) end end,
         SetShown = function(self, v) if v then self:Show() else self:Hide() end end,
@@ -268,14 +273,15 @@ end
 check(#frames > 0, "files loaded")
 local allowed = { Halo = true, SLASH_HALO1 = true, Halo_OpenOptions = true, HaloHeader = true, HaloButton = true,
     HaloKeys = true, HaloBindings = true, HaloRelay = true, HaloChordKeys = true, HaloRing = true, HaloStick = true, HaloStickCatcher = true,
-    BINDING_HEADER_HALO = true, BINDING_NAME_HALO_TOGGLE = true, HaloMinimapButton = true, MimezuFishing = true, MimezuChat = true, MimezuAddons = true }
+    BINDING_HEADER_HALO = true, BINDING_NAME_HALO_TOGGLE = true, HaloMinimapButton = true, MimezuFishing = true, MimezuChat = true, MimezuAddons = true,
+    MimezuPad = true, MimezuPadRing = true }
 for k in pairs(_G) do
     if not before[k] then check(allowed[k], "unexpected global: " .. tostring(k)) end
 end
 
 -- ADDON_LOADED + login. A save from before 0.9.20 still holds stickButtonsSaved.
 local events
-for _, f in ipairs(frames) do if f.scripts.OnEvent and not events then events = f end end
+for _, f in ipairs(frames) do if f.scripts.OnEvent and not events and f ~= MimezuPad.events then events = f end end   -- (Halo's own, not the pad library's)
 HaloDB = { stickButtonsSaved = "0" }
 events.scripts.OnEvent(events, "ADDON_LOADED", "Halo")
 check(H.db and #H.db.rings == 3, "starter rings")
@@ -1400,9 +1406,10 @@ for file in toc:gmatch("\n([%w_]+%.lua)") do
     check(not text:find('"Interface\[%a]'), file .. " has a texture path with a single backslash")
 end
 -- No Blizzard menu or popup code: opened from addon code it runs the gamepad window manager
--- under addon taint. Halo's own popup (Options.lua) stands in.
+-- under addon taint. Halo's own popup (Options.lua) stands in. (MimezuPad.lua, the shared pad
+-- library, only reads open menus and the StaticPopups an addon lists: Halo lists none.)
 for file in toc:gmatch("\n([%w_]+%.lua)") do
-    local text = io.open(file):read("*a")
+    local text = file == "MimezuPad.lua" and "" or io.open(file):read("*a")
     for _, name in ipairs({ "MenuUtil", "UIDropDownMenu", "StaticPopup", "EasyMenu", "Menu.ModifyMenu" }) do
         check(not text:find(name, 1, true), file .. " uses Blizzard's " .. name)
     end
@@ -1749,6 +1756,20 @@ do
     check(S(groups, { mine = true }, 3, 1) == 3, "a closed folder is skipped")
     check(S(groups, {}, nil, 1) == 1 and S(groups, {}, 4, -1) == 3, "none shown selected: the first (R2) or last (L2)")
     check(S({ { key = "mine", rings = {} } }, {}, nil, 1) == nil, "no ring: nil")
+end
+-- Pad: the window is attached; L1 / R1 step the tabs, wrapping; a ring open lets presses pass
+do
+    local h
+    for _, x in ipairs(MimezuPad.handles or {}) do if x.window == HaloOptions then h = x end end
+    check(h ~= nil, "the Halo window has the pad library")
+    H.ToggleOptions(1); advance(0.1)
+    check(h:Press("PADLSHOULDER") == true and H.db.window.page == 3, "L1 on the first tab: the last")
+    check(h:Press("PADRSHOULDER") == true and H.db.window.page == 1, "R1 wraps back to the first")
+    local open = H.RingIsOpen
+    H.RingIsOpen = function() return true end
+    check(h:Press("PADRSHOULDER") == false and H.db.window.page == 1, "a ring open: the press passes on")
+    H.RingIsOpen = open
+    H.ToggleOptions(); advance(0.1)
 end
 
 print(("Halo smoke (with audit checks): %d checks passed"):format(assertions))

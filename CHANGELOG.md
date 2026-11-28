@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.45 — 2026-11-28
+
+- **The pad in the Halo window**, as in Gamepad Companion's: D-pad moves a gold ring, A picks, B goes back (a submenu, the macro editor, then the window), L1 / R1 the tabs, L2 / R2 the previous / next ring, Y removes a slot (its right-click), left / right step Spacing and Size. Out of combat only; key capture and the rings themselves unchanged. MimezuPad.lua, shared with our other addons. docs/PAD.md
+
 ## 0.9.44 — 2026-11-28
 
 - **Addons** in the Add menu: a slice opens one of our own addons' main window (Companion Journal, My journal, Gamepad Companion, Frame Gambit, BindCards...), as its slash command does. Name and icon from the addon. Loaded addons only. MimezuAddons.lua, the same list as Gamepad Companion's
