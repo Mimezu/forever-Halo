@@ -1769,6 +1769,23 @@ do
     H.RingIsOpen = function() return true end
     check(h:Press("PADRSHOULDER") == false and H.db.window.page == 1, "a ring open: the press passes on")
     H.RingIsOpen = open
+    -- a ring's own pad button, the first of its chord, and the window's key pass on
+    local O = H.OpensSomething
+    local rings = { { key = "F", padKey = "PADRSTICK+PADLSHOULDER" }, { padKey = "PADDDOWN" } }
+    check(O(rings, "PADRSTICK") and O(rings, "PADDDOWN") and O(rings, "F"), "a ring's button passes on")
+    check(not O(rings, "PADLSHOULDER") and not O(rings, "PAD1") and not O(rings, nil), "other buttons are the window's")
+    check(O(rings, "PAD4", "PAD4"), "the Halo window's own key passes on")
+    -- the spellbook open beside the window: the pad is the game's
+    PlayerSpellsFrame = CreateFrame("Frame", "PlayerSpellsFrame")
+    check(h:Press("PADRSHOULDER") == false, "a window you drag from open: the press passes on")
+    PlayerSpellsFrame = nil
+    -- B in a menu: a submenu closes back to its row; the first level closes and hands back
+    H.Popup.Open(HaloOptions, { { text = "Group", items = { { text = "One", func = function() end } } } })
+    local group = H.Popup.panels[1].rows[1]; group.scripts.OnClick(group)
+    check(H.Popup.panels[2].shown, "a submenu open")
+    check(H.Popup.panels[2].padBack() == H.Popup.panels[1].rows[1] and not H.Popup.panels[2].shown
+        and H.Popup.IsOpen(), "B on a submenu: back to its row, the menu stays")
+    check(H.Popup.panels[1].padBack() == false and not H.Popup.IsOpen(), "B on the first level: the menu closes")
     H.ToggleOptions(); advance(0.1)
 end
 

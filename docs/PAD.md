@@ -23,12 +23,18 @@ Legend words: Pick, Back, Remove (Y), Tabs, Rings (L2 / R2). It sits on the foot
 hides while it shows.
 
 ## Halo-side hooks
-- `busy`: a key capture is on (`K.Capturing()` or the window key's, needs an `H.WindowKeyCapturing()`),
-  a ring is open, or Blizzard's `ColorPickerFrame` is shown (Custom colour).
+- `busy(button)`, every press passes on: a key capture is on (a ring's or the window key's), a ring
+  is open, `ColorPickerFrame` is shown, the spellbook / talents / macro window is open (you drag from
+  those; the game's pad moves in them), or the button opens a ring here (its key, a chord's first
+  button) or the Halo window (`H.OpensSomething`, tested). Rings open exactly as before.
 - `close`: `userClose = true; frame:Hide()` (else the spellbook rule reopens it).
 - `popup`: the deepest shown popup level, else the macro editor if shown. `back`: none (one level).
 - Value rows: `Stepper` / `StepGroup` get one frame over `- value +` with `padNudge`; `- +` get `padSkip`.
-- `pad:Rescope()` on popup open / close, macro editor, foreign bar, layout switch, tab change.
+- No `pad:Rescope()` calls: the library looks again after each press (a popup or the macro editor
+  opening or closing, a tab, L2 / R2). A layout switch or the foreign bar keeps the focus on what
+  was pressed.
+- B on a submenu: back to its row; on the first level the menu closes (`padBack` false) and the
+  focus goes back to what opened it. L2 / R2 only when there is a ring to step to.
 
 - Each popup level has `padBack` (one level closes). The `controls` provider is `MimezuPad.Collect`
   minus what a shown overlay covers (another character's ring: its bar, not the locked editor).
@@ -40,6 +46,5 @@ hides while it shows.
 
 ## Differences from the contract (not changed)
 - Key capture records any pad button, B too: no pad way to cancel or clear (Esc / Backspace only).
-- While the window has the pad, a ring bound to the D-pad, A, B, X, Y, L1 or R1 does not open.
 - Edit boxes (ring name, macro text) are out of the ring: names still need the keyboard.
 - Remove on Y deletes a slice in one press, as right-click does today.

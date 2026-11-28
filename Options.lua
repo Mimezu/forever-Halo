@@ -373,10 +373,13 @@ local function PopupPanel(level)
     panel:SetClampedToScreen(true)
     skin.Panel(panel)
     panel.level, panel.rows = level, {}
-    -- (B on the pad: this level closes, the menu under it stays)
+    -- (B on the pad: a submenu closes, the focus back on its row; the first level closes the
+    -- menu, and the library puts the focus back on what opened it)
     panel.padBack = function()
-        if level > 1 then ClosePopupFrom(level) else ClosePopup() end
-        return true
+        if level == 1 then ClosePopup(); return false end
+        local row = panel.anchorRow
+        ClosePopupFrom(level)
+        return row or true
     end
     panel:Hide()
     popup.panels[level] = panel
@@ -682,6 +685,19 @@ function H.StepRing(groups, folders, selected, dir)
     if #shown == 0 then return nil end
     if not at then return shown[dir < 0 and #shown or 1] end
     return shown[(at - 1 + dir) % #shown + 1]
+end
+
+-- Whether a pad button opens a ring here (its key, or the first button of its chord) or the
+-- Halo window (windowKey): the window's pad leaves it to them.
+function H.OpensSomething(rings, button, windowKey)
+    if type(button) ~= "string" then return false end
+    if button == windowKey then return true end
+    for _, ring in ipairs(rings) do
+        for _, key in ipairs({ ring.key or false, ring.padKey or false }) do
+            if key and (key == button or key:match("^([^+]+)%+") == button) then return true end
+        end
+    end
+    return false
 end
 
 -- Rings page ---------------------------------------------------------------------------------------
@@ -2050,6 +2066,18 @@ local function Overlaid(c)
     return false
 end
 local function Page() return H.db.window.page or 1 end
+local function NextRing(dir) return H.StepRing(H.RingGroups(), H.db.window.folders, selectedRing, dir) end
+
+-- Stay open while the spellbook, talents or macro window is open (you drag from those),
+-- unless you closed Halo yourself. Esc closes those panels first, so Esc still works.
+-- (While one is open the pad is the game's: it moves in those windows.)
+local function DragSourceOpen()
+    for _, name in ipairs({ "PlayerSpellsFrame", "SpellBookFrame", "MacroFrame" }) do
+        local f = _G[name]
+        if f and f.IsShown and f:IsShown() then return true end
+    end
+    return false
+end
 
 local function AttachPad()
     if not (MimezuPad and MimezuPad.Attach) then return end
@@ -2058,7 +2086,7 @@ local function AttachPad()
         -- L2 / R2: the ring before / after on the Rings page
         groups = function(dir, top)
             if top or Page() ~= 1 then return false end
-            local id = H.StepRing(H.RingGroups(), H.db.window.folders, selectedRing, dir)
+            local id = NextRing(dir)
             if not id then return false end
             if id ~= selectedRing then
                 selectedRing, selectedSlice = id, nil
@@ -2067,7 +2095,7 @@ local function AttachPad()
             end
             return true
         end,
-        hasGroups = function(top) return not top and Page() == 1 end,
+        hasGroups = function(top) return not top and Page() == 1 and NextRing(1) ~= nil end,
         close = function() userClose = true; frame:Hide() end,
         -- (the deepest menu level, else the macro editor)
         popup = function()
@@ -2083,10 +2111,12 @@ local function AttachPad()
             end
             return out
         end,
-        -- (a key being set, a ring open or Blizzard's colour picker: every press passes on)
-        busy = function()
+        -- (a key being set, a ring open, Blizzard's colour picker or a window you drag from, or
+        -- the button of a ring or of the Halo window: the press passes on, as without the pad)
+        busy = function(button)
             return capturing ~= nil or H.WindowKeyCapturing() or H.RingIsOpen()
-                or (ColorPickerFrame ~= nil and ColorPickerFrame:IsShown())
+                or (ColorPickerFrame ~= nil and ColorPickerFrame:IsShown()) or DragSourceOpen()
+                or H.OpensSomething(VisibleRings(), button, H.WindowKey())
         end,
         footer = { frame, "BOTTOMLEFT", 26, 16 },
         words = { PAD4 = "Remove", PADTRIGGERS = "Rings" },
@@ -2209,15 +2239,7 @@ local function Build()
         CombatNote(InCombatLockdown())   -- also when the window opens mid-fight
         SelectPage(H.db.window.page or 1)
     end)
-    -- Stay open while the spellbook, talents or macro window is open (you drag from those),
-    -- unless you closed Halo yourself. Esc closes those panels first, so Esc still works.
-    local function DragSourceOpen()
-        for _, name in ipairs({ "PlayerSpellsFrame", "SpellBookFrame", "MacroFrame" }) do
-            local f = _G[name]
-            if f and f.IsShown and f:IsShown() then return true end
-        end
-        return false
-    end
+    -- (DragSourceOpen, above: the window comes back while one you drag from is open)
     frame:SetScript("OnHide", function(self)
         if not userClose then
             C_Timer.After(0, function()
