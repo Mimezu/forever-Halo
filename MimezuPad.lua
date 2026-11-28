@@ -27,7 +27,7 @@
 -- Frames are made at load and at Attach, never while a window is open
 -- (Blizzard's CreateFrame hook refreshes SmartNavigation in the caller's taint).
 -- Attach may run in a lazy Build() before the window's first Show.
-local VERSION = 2
+local VERSION = 4
 local lib = _G.MimezuPad
 if type(lib) == "table" and (tonumber(lib.VERSION) or 0) >= VERSION then return end
 lib = type(lib) == "table" and lib or {}
@@ -109,7 +109,11 @@ local function Focusable(f)
             if f:GetAttribute(a) ~= nil then return false end
         end
     end
-    if Nudger(f) then return rawget(f, "enabled") ~= false end
+    if Nudger(f) then
+        -- (a value row turned off, by its field or its own IsEnabled)
+        if rawget(f, "enabled") == false then return false end
+        return not (type(f.IsEnabled) == "function" and not f:IsEnabled())
+    end
     if not (IsA(f, "Button") or IsA(f, "CheckButton")) then return false end
     if type(f.IsMouseEnabled) == "function" and not f:IsMouseEnabled() then return false end
     if type(f.IsEnabled) == "function" and not f:IsEnabled() then return false end
@@ -147,14 +151,21 @@ local function MenuManager()
     local ok, manager = pcall(Menu.GetManager)
     return ok and type(manager) == "table" and manager or nil
 end
-local function OwnedMenu(window)
+-- (owned: opened from the window, or from its popup or listed StaticPopup,
+-- which may sit outside it)
+local function OwnedMenu(window, ...)
     local manager = MenuManager()
     if not (manager and type(manager.GetOpenMenu) == "function") then return nil end
     local ok, menu = pcall(manager.GetOpenMenu, manager)
     if not (ok and type(menu) == "table") then return nil end
     if type(menu.IsShown) == "function" and not menu:IsShown() then return nil end
     local okOwner, owner = Call(menu, "GetOwnerRegion")
-    if okOwner and Within(owner, window) then return menu end
+    if not okOwner then return nil end
+    if Within(owner, window) then return menu end
+    for i = 1, select("#", ...) do
+        local root = select(i, ...)
+        if root and Within(owner, root) then return menu end
+    end
     return nil
 end
 lib.OwnedMenu = OwnedMenu
@@ -181,6 +192,23 @@ local function ListedStaticPopup(list)
 end
 lib.ListedStaticPopup = ListedStaticPopup
 
+-- (a shown StaticPopup of the game's own: a party invite, a summon, a
+-- resurrect, BoP, DEATH. Forever answers those through its own pad bindings,
+-- so while one is up every press passes on.)
+local function ForeignStaticPopup(list)
+    local n = tonumber(_G.STATICPOPUP_NUMDIALOGS) or 4
+    for i = 1, n do
+        local dialog = _G["StaticPopup" .. i]
+        if type(dialog) == "table" and type(dialog.IsShown) == "function" and dialog:IsShown() then
+            local which, listed = dialog.which, false
+            for _, w in ipairs(type(list) == "table" and list or {}) do if w == which then listed = true end end
+            if not listed then return dialog end
+        end
+    end
+    return nil
+end
+lib.ForeignStaticPopup = ForeignStaticPopup
+
 local function DialogButton(dialog, i)
     if type(dialog.GetButton) == "function" then
         local ok, b = pcall(dialog.GetButton, dialog, i)
@@ -200,12 +228,13 @@ end
 
 -- root, kind: "menu", "static", "popup" or "page" (root nil)
 function H:Scope()
-    local menu = OwnedMenu(self.window)
-    if menu then return menu, "menu" end
     local static = ListedStaticPopup(self.opts.staticPopups)
-    if static then return static, "static" end
     local popup = Run(self.opts.popup)
-    if type(popup) == "table" and (type(popup.IsShown) ~= "function" or popup:IsShown()) then return popup, "popup" end
+    if not (type(popup) == "table" and (type(popup.IsShown) ~= "function" or popup:IsShown())) then popup = nil end
+    local menu = OwnedMenu(self.window, popup, static)
+    if menu then return menu, "menu" end
+    if static then return static, "static" end
+    if popup then return popup, "popup" end
     return nil, "page"
 end
 
@@ -405,7 +434,15 @@ local function BuildRing()
     ring:Hide()
     return ring
 end
-lib.ring = lib.ring or BuildRing()
+-- (an older copy's ring is rebuilt: its parts and scripts may differ)
+if not (lib.ring and lib.ring.v == VERSION) then
+    if lib.ring then
+        Call(lib.ring, "Hide")
+        Call(lib.ring, "SetScript", "OnUpdate", nil)
+    end
+    lib.ring = BuildRing()
+    lib.ring.v = VERSION
+end
 
 -- The legend's buttons, in order. key: the words key; glyphs: atlases
 lib.LEGEND = {
@@ -446,8 +483,17 @@ local function BuildLegend(parent)
         Call(part.label, "SetWordWrap", false)
         bar.parts[item.key] = part
     end
+    bar.v = VERSION
     bar:Hide()
     return bar
+end
+-- (an older copy's legend bars, rebuilt the same way: made at load, not while
+-- a window is open)
+for _, h in ipairs(lib.handles or {}) do
+    if h.legend and h.legend.v ~= VERSION then
+        Call(h.legend, "Hide")
+        h.legend = BuildLegend(h.window)
+    end
 end
 
 -- Where the legend sits now (footer: a table, or a function read each time);
@@ -497,13 +543,18 @@ end
 function H:Legend()
     local bar = self.legend
     if not bar then return end
-    if not self.awake or self:Idle() or not self:PlaceLegend() then bar:Hide(); return end
+    if not self.awake or self.busyHidden or self:Idle() or not self:PlaceLegend() then bar:Hide(); return end
     for _, part in pairs(bar.parts) do
         for _, t in ipairs(part.glyphs) do t:Hide() end
         part.label:Hide()
     end
-    local previous, width = nil, 0
+    -- (a part the bar lacks is left out, not an error)
+    local shown = {}
     for _, item in ipairs(lib.LegendItems(self:InUse(), Value(self.opts.words))) do
+        if bar.parts[item.key] then shown[#shown + 1] = item end
+    end
+    local previous, width = nil, 0
+    for _, item in ipairs(shown) do
         local part = bar.parts[item.key]
         for j, t in ipairs(part.glyphs) do
             t:ClearAllPoints()
@@ -544,9 +595,10 @@ function H:Set(control)
     if control ~= self.focus then self.editing = nil end
     self.focus = control
     local ring = lib.ring
-    if not (control and self.awake) then
+    if not (control and self.awake) or self.busyHidden then
         if lib.ringOwner == self then ring:Hide() end
         self:Tip(nil)
+        if not control then self.told = nil end
         return
     end
     lib.ScrollIntoView(control, self.window)
@@ -557,7 +609,27 @@ function H:Set(control)
     ring.glow:SetColorTexture(1, 0.8, 0.35, self.editing and GLOW_EDITING or GLOW)
     ring:Show()
     self:Tip(control)
-    Run(self.opts.onFocus, control)
+    -- (onFocus: only when the control changes, not at each press)
+    if self.told ~= control then
+        self.told = control
+        Run(self.opts.onFocus, control)
+    end
+end
+
+-- While busy (the window's own ring, picker or capture), the ring and legend
+-- step aside; after it, they come back where they were
+function H:BusyHide(on)
+    on = on and true or false
+    if (self.busyHidden and true or false) == on then return end
+    self.busyHidden = on
+    if on then
+        if lib.ringOwner == self then lib.ring:Hide() end
+        self:Tip(nil)
+        if self.legend then self.legend:Hide() end
+    elseif self.awake then
+        if self:Valid(self.focus) then self:Set(self.focus) end
+        self:Legend()
+    end
 end
 
 -- The pad in use (a press) or not (the mouse, the window gone, a fight)
@@ -597,12 +669,18 @@ function lib.Top() return lib.StackTop(lib.stack, Open) end
 
 -- The catcher takes the pad's buttons, or lets them go. Never in combat: a
 -- fight starting has already let go of them all.
+-- (catcher = false: the host's frame does it, told by onTake / onRelease,
+-- which any window gets when it reaches or leaves the pad)
 function H:Take(on)
-    if Fighting() or not self.catcher then return end
+    if Fighting() then return end
     on = on and true or false
-    if on then Call(self.catcher, "SetPropagateKeyboardInput", true) end
-    Call(self.catcher, "EnableGamePadButton", on)
+    if self.catcher then
+        if on then Call(self.catcher, "SetPropagateKeyboardInput", true) end
+        Call(self.catcher, "EnableGamePadButton", on)
+    end
+    local changed = (self.taking and true or false) ~= on
     self.taking = on
+    if changed then Run(on and self.opts.onTake or self.opts.onRelease) end
 end
 
 ---------------------------------------------------------------------------
@@ -672,7 +750,8 @@ function H:CheckScope()
     local root = (self:Scope())
     if root == self.scope then return end
     local was = self.scope
-    if root and not was then self.under = self.focus end
+    if root and not was then self.under, self.levels = self.focus, nil end
+    if not root then self.levels = nil end
     if not root and self.under and self.awake then
         local under = self.under
         self.under, self.scope = nil, nil
@@ -680,6 +759,22 @@ function H:CheckScope()
     end
     if not root then self.under = nil end
     self:Rescope()
+end
+
+-- At the start of a press: a popup that came or went since the last one (the
+-- addon's own handling, the mouse, a delay, a capture) is noted now, so its
+-- opener is the focus it came from
+function H:NoteScope()
+    local root = (self:Scope())
+    if root == self.scope then return end
+    if root and not self.scope then
+        self.under, self.levels = self.focus, nil
+    elseif not root then
+        local under = self.under
+        self.under, self.levels = nil, nil
+        if under and self:Valid(under) then self.focus = under end
+    end
+    self.scope = root
 end
 
 -- (after an edge hook moved the list: the focus kept if still there)
@@ -708,6 +803,14 @@ function H:Move(dir, stepped)
     local from
     for _, p in ipairs(pts) do if p[3] == f then from = p end end
     local to = from and lib.Pick(pts, from, dir) or (not from and lib.First(pts)) or nil
+    -- (in a ScrollBox list, a target outside it: the list's next row comes first)
+    if to and from and not stepped then
+        local box = ScrollAncestor(f, self.window)
+        if box and IsScrollBox(box) and IsList(box) and not Within(to[3], box) and lib.StepList(f, self.window, dir) then
+            After(function() if self.awake then self:Move(dir, true) end end)
+            return
+        end
+    end
     if to then self:Set(to[3]); return end
     if not from or stepped then return end
     -- (the edge of a list: it steps a row, the focus follows; else the window's)
@@ -739,11 +842,34 @@ function H:Pick()
         self:Set(f)
         return
     end
+    local root, kind = self:Scope()
+    local before = kind == "popup" and self:Controls() or nil
     if f.intrinsic == "DropdownButton" and type(f.SetMenuOpen) == "function" and type(f.IsMenuOpen) == "function" then
         Run(f.SetMenuOpen, f, not f:IsMenuOpen())
     elseif type(f.Click) == "function" then
         Run(f.Click, f, "LeftButton")
     end
+    if before then After(function() self:LevelCheck(root, before, f) end) end
+end
+
+-- (the same set of controls: two lists alike)
+local function Same(a, b)
+    if #a ~= #b then return false end
+    local seen = {}
+    for _, c in ipairs(a) do seen[c] = true end
+    for _, c in ipairs(b) do if not seen[c] then return false end end
+    return true
+end
+lib.Same = Same
+
+-- A pick in a popup changed its controls (the popup went a level down): the
+-- control picked is that level's opener, for B; the focus on the new level's first
+function H:LevelCheck(root, before, opener)
+    if lib.Top() ~= self or (self:Scope()) ~= root then return end
+    if Same(before, (self:Controls())) then return end
+    self.levels = self.levels or {}
+    self.levels[#self.levels + 1] = opener
+    self:Rescope()
 end
 
 -- (one of the window's edit boxes holding the keyboard)
@@ -763,14 +889,21 @@ function H:Back()
     local root, kind = self:Scope()
     if kind == "menu" then CloseMenu(root); return end
     if kind == "static" then
-        -- (its second button, as the game's own pad B; else it closes)
+        -- (its second button, as the game's own pad B; none shown: nothing)
         local cancel = DialogButton(root, 2)
-        if cancel and Focusable(cancel) then Run(cancel.Click, cancel, "LeftButton") else Call(root, "Hide") end
+        if cancel and Focusable(cancel) then Run(cancel.Click, cancel, "LeftButton") end
         return
     end
     if kind == "popup" then
-        -- (the popup's own level first: a submenu, a "< Back" row)
-        if Run(rawget(root, "padBack")) then After(function() self:Rescope() end); return end
+        -- (the popup's own level first: a submenu, a "< Back" row. It may give
+        -- the control to focus; else that level's opener, else the top left.)
+        local went = Run(rawget(root, "padBack"))
+        if went then
+            local opener = self.levels and table.remove(self.levels) or nil
+            local target = type(went) == "table" and went or opener
+            After(function() self:Rescope(target) end)
+            return
+        end
         Call(root, "Hide")
         return
     end
@@ -793,7 +926,8 @@ function H:Step(fn, dir, popup)
         if kind == "menu" then CloseMenu(root) elseif kind ~= "page" then Call(root, "Hide") end
         popup = nil
     end
-    Run(fn, dir, popup)
+    -- (groups false: nothing stepped, the focus stays where it is)
+    if Run(fn, dir, popup) == false and fn ~= self.opts.tabs then return end
     self:Restart(popup)
 end
 function H:Restart(popup)
@@ -825,6 +959,8 @@ function H:Action(button)
     end
     if button == "PADLSHOULDER" or button == "PADRSHOULDER" then
         if not opts.tabs then return nil end
+        -- (a dialog of the addon's own waits for its answer: taken, no step)
+        if kind == "static" then return function() end end
         return function() self:Step(opts.tabs, STEPS[button]) end
     end
     if button == "PADLTRIGGER" or button == "PADRTRIGGER" then
@@ -853,14 +989,29 @@ end
 -- One press: handled here (it stops) or passed on to the game. True: handled.
 -- (With catcher = false, the addon's own frame calls this and stops the press
 -- itself on true.)
+-- This window has the pad now: the top of the stack, out of a fight. (A host
+-- with catcher = false passes the press on when it is false.)
+function H:HasPad() return not Fighting() and lib.Top() == self end
+
 function H:Press(button)
-    if Fighting() or lib.Top() ~= self then return false end
+    if not self:HasPad() then return false end
+    self:NoteScope()
     -- (the addon's own pad handling first: the library gets the rest)
     if self.opts.own and Run(self.opts.own, button) then
         Stop(self.catcher)
         return true
     end
-    if Run(self.opts.busy) then return false end
+    if Run(self.opts.busy, button) then
+        -- (the window's own capture, ring or picker has it: ours steps aside)
+        if self.awake then self:BusyHide(true) end
+        return false
+    end
+    self:BusyHide(false)
+    -- (a game dialog is up: Forever's own pad bindings answer it)
+    if ForeignStaticPopup(self.opts.staticPopups) then
+        if self.awake then self:SetAwake(false) end
+        return false
+    end
     if self.awake and MouseMoved() then self:SetAwake(false) end
     -- (the game's pad cursor: asleep, A is its click)
     if button == "PAD1" and not self.awake and PadCursor() then return false end
@@ -875,8 +1026,8 @@ function H:Press(button)
     end
     Mark()
     act()
-    if self.awake and self.focus then self:Set(self.focus) end
-    After(function() if lib.Top() == self then self:CheckScope() end end)
+    if self.awake and self:Valid(self.focus) then self:Set(self.focus) end
+    After(function() if lib.Top() == self then self:CheckScope(); self:Legend() end end)
     return true
 end
 
@@ -921,6 +1072,7 @@ function H:OnHide()
     self:Take(false)
     self:SetAwake(false)
     self.focus, self.under, self.scope, self.left, self.region = nil, nil, nil, nil, nil
+    self.busyHidden = nil
     if not wasTop then return end
     -- (the next one down takes the pad back, awake if the pad was in use)
     local top = lib.Top()
@@ -939,8 +1091,10 @@ function lib.OnEvent(event)
     if event == "PLAYER_REGEN_DISABLED" then
         -- (still out of lockdown here: the last moment the catchers may let go)
         for _, h in ipairs(lib.stack) do
+            local was = h.taking
             Call(h.catcher, "EnableGamePadButton", false)
             h.taking = false
+            if was then Run(h.opts.onRelease) end
             if h.awake then h:SetAwake(false) end
         end
         lib.ring:Hide()
@@ -961,20 +1115,28 @@ end
 lib.events:SetScript("OnEvent", function(_, event, ...) lib.OnEvent(event, ...) end)
 
 -- (the mouse moving sleeps the ring too, not only on the next press; a
--- control gone from view takes the ring with it)
+-- control gone from view takes the ring and its tooltip with it. On the
+-- events frame, always shown: the ring's own OnUpdate stops when it hides.)
 local elapsed = 0
-lib.ring:SetScript("OnUpdate", function(_, dt)
+lib.events:SetScript("OnUpdate", function(_, dt)
     elapsed = elapsed + (dt or 0)
     if elapsed < 0.1 then return end
     elapsed = 0
-    lib.OnRingUpdate()
+    lib.OnPoll()
 end)
-function lib.OnRingUpdate()
-    local h = lib.ringOwner
+function lib.OnPoll()
+    local h = lib.Top()
     if not (h and h.awake) then return end
+    -- (busy, asked without a button: the window's own ring or picker is up,
+    -- ours hides until it is gone)
+    h:BusyHide(Run(h.opts.busy) and true or false)
+    if h.busyHidden then return end
     if MouseMoved() then h:SetAwake(false); return end
     local f = h.focus
-    if f and type(f.IsVisible) == "function" and not f:IsVisible() then lib.ring:Hide() end
+    if f and type(f.IsVisible) == "function" and not f:IsVisible() then
+        if lib.ringOwner == h then lib.ring:Hide() end
+        h:Tip(nil)
+    end
 end
 
 ---------------------------------------------------------------------------

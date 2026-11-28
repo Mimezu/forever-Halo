@@ -1775,6 +1775,11 @@ do
     check(O(rings, "PADRSTICK") and O(rings, "PADDDOWN") and O(rings, "F"), "a ring's button passes on")
     check(not O(rings, "PADLSHOULDER") and not O(rings, "PAD1") and not O(rings, nil), "other buttons are the window's")
     check(O(rings, "PAD4", "PAD4"), "the Halo window's own key passes on")
+    local ring1 = H.VisibleRings()[1]
+    local savedPad = ring1.padKey
+    ring1.padKey = "PADRSHOULDER"
+    check(h:Press("PADRSHOULDER") == false and H.db.window.page == 1, "R1 opening a ring: the window lets it through")
+    ring1.padKey = savedPad
     -- the spellbook open beside the window: the pad is the game's
     PlayerSpellsFrame = CreateFrame("Frame", "PlayerSpellsFrame")
     check(h:Press("PADRSHOULDER") == false, "a window you drag from open: the press passes on")
