@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.46 — 2026-11-29
+
+- **Mounts** show in a ring again while you cannot ride right now (indoors, swimming), dimmed. Before, a ring built indoors had no mounts until it was next rebuilt. Mounts this character cannot have stay hidden
+
 ## 0.9.45 — 2026-11-28
 
 - **The pad in the Halo window**, as in Gamepad Companion's: D-pad moves a gold ring, A picks, B goes back (a submenu, the macro editor, then the window), L1 / R1 the tabs, L2 / R2 the previous / next ring, Y removes a slot (its right-click), left / right step Spacing and Size. Out of combat only. Key capture, the rings and their buttons, the Open Halo key and the pad in the spellbook / macro windows are as before. MimezuPad.lua, shared with our other addons. docs/PAD.md

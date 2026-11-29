@@ -172,8 +172,15 @@ end
 
 local function MountInfo(id)
     if not (C_MountJournal and C_MountJournal.GetMountInfoByID) then return end
-    local name, spellID, icon, isActive, isUsable, _, isFavorite, _, _, _, isCollected = Call(C_MountJournal.GetMountInfoByID, id)
-    return name, spellID, icon, isActive, isUsable, isFavorite, isCollected
+    local name, spellID, icon, isActive, isUsable, _, isFavorite, _, _, hideOnChar, isCollected = Call(C_MountJournal.GetMountInfoByID, id)
+    return name, spellID, icon, isActive, isUsable, isFavorite, isCollected, hideOnChar
+end
+
+-- A mount you own and this character may ride. "Usable" is only right now (indoors, swimming,
+-- in combat say no) and nothing rebuilds the ring when it changes: it only dims the slice.
+local function MountOwned(id)
+    local name, _, _, _, _, _, isCollected, hideOnChar = MountInfo(id)
+    return name ~= nil and isCollected ~= false and hideOnChar ~= true
 end
 
 local function PetInfo(guid)
@@ -258,10 +265,7 @@ K.mount = {
         local name, _, icon = MountInfo(s.mountID)
         return name or "Mount", icon or QUESTION
     end,
-    known = function(s)
-        local name, _, _, _, isUsable, _, isCollected = MountInfo(s.mountID)
-        return name ~= nil and isCollected ~= false and isUsable ~= false
-    end,
+    known = function(s) return MountOwned(s.mountID) end,
     attr = function(s)
         local _, spellID = MountInfo(s.mountID)
         if spellID then return { type = "spell", spell = spellID } end
@@ -665,8 +669,8 @@ local function Mounts(limit)
     local out, all = {}, {}
     local ids = C_MountJournal and Call(C_MountJournal.GetMountIDs)
     for _, id in ipairs(ids or {}) do
-        local name, _, _, _, isUsable, isFavorite, isCollected = MountInfo(id)
-        if name and isCollected and isUsable then
+        local name, _, _, _, _, isFavorite, isCollected = MountInfo(id)
+        if isCollected and MountOwned(id) then
             local s = { kind = "mount", mountID = id, auto = true, name = name }
             if isFavorite then out[#out + 1] = s else all[#all + 1] = s end
         end

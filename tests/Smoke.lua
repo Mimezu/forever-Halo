@@ -1596,6 +1596,24 @@ do
     live = H.ExpandRing(full)
     check(#live == 12 and live[9].kind == "mount" and live[12].spellID == 133, "a hidden spell's place goes back to it when shown")
     H.DeleteRing(full.id)
+    -- Built indoors: a mount you cannot ride right now still shows (dimmed); the other
+    -- faction's and ones you do not own do not.
+    C_MountJournal = {
+        GetMountIDs = function() return { 1, 2, 3 } end,
+        GetMountInfoByID = function(id)
+            if id == 1 then return "Horse", 1, 1, false, false, nil, false, nil, nil, false, true end
+            if id == 2 then return "Ram", 2, 1, false, false, nil, false, nil, nil, true, true end
+            return "Raptor", 3, 1, false, false, nil, false, nil, nil, false, false
+        end,
+    }
+    local travel = H.NewRing("Travel")
+    travel.slices = { { kind = "auto", source = "mounts" } }
+    travel.hideMissing = true
+    live = H.ExpandRing(travel)
+    check(#live == 1 and live[1].mountID == 1, "an owned mount shows while not usable here: " .. #live)
+    check(H.SliceKnown({ kind = "mount", mountID = 1 }) and not H.SliceKnown({ kind = "mount", mountID = 2 }),
+        "a placed mount hides only when this character cannot have it")
+    H.DeleteRing(travel.id)
     C_MountJournal = nil
 end
 -- Food and drink: the best food and, for a mana class, the best drink, one slice each. Bandages:
