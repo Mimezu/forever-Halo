@@ -1613,6 +1613,10 @@ do
     check(#live == 1 and live[1].mountID == 1, "an owned mount shows while not usable here: " .. #live)
     check(H.SliceKnown({ kind = "mount", mountID = 1 }) and not H.SliceKnown({ kind = "mount", mountID = 2 }),
         "a placed mount hides only when this character cannot have it")
+    local mountAttr = H.SliceAttributes({ kind = "mount", mountID = 1 })
+    check(mountAttr.type == "macro" and mountAttr.macrotext:find("SummonByID(1)", 1, true)
+        and mountAttr.macrotext:find("Dismiss", 1, true) and #mountAttr.macrotext <= 255,
+        "a mount slice summons as the Mounts window does (not its spell)")
     H.DeleteRing(travel.id)
     C_MountJournal = nil
 end

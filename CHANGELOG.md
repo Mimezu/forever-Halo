@@ -3,6 +3,7 @@
 ## 0.9.46 — 2026-11-29
 
 - **Mounts** show in a ring again while you cannot ride right now (indoors, swimming), dimmed. Before, a ring built indoors had no mounts until it was next rebuilt. Mounts this character cannot have stay hidden
+- **A mount slice summons** as the Mounts window does (it cast the mount's spell, which did nothing); on that mount it dismounts
 
 ## 0.9.45 — 2026-11-28
 

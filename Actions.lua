@@ -266,10 +266,11 @@ K.mount = {
         return name or "Mount", icon or QUESTION
     end,
     known = function(s) return MountOwned(s.mountID) end,
+    -- As the Mounts window does: casting the mount's spell does nothing in Forever.
+    -- The mount you are on dismounts.
     attr = function(s)
-        local _, spellID = MountInfo(s.mountID)
-        if spellID then return { type = "spell", spell = spellID } end
-        return { type = "macro", macrotext = "/run C_MountJournal.SummonByID(" .. tonumber(s.mountID) .. ")" }
+        local id = tonumber(s.mountID) or 0
+        return { type = "macro", macrotext = ("/run local J = C_MountJournal; if select(4, J.GetMountInfoByID(%d)) then J.Dismiss() else J.SummonByID(%d) end"):format(id, id) }
     end,
     state = function(s)
         local _, spellID, _, isActive, isUsable = MountInfo(s.mountID)
