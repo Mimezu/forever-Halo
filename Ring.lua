@@ -747,6 +747,28 @@ local function RestorePadMode()
     end
 end
 
+-- Without the gamepad interface the pad cursor's left click is R2 and its right click R1
+-- (GamePadCursorLeftClick / RightClick), and an open ring's catcher turns that cursor on: R2
+-- then clicked instead of switching the ring's layer. A pad user's ring (free-look on, the
+-- cursor off when it opened) keeps the cursor off while it is open.
+local keepOff = CreateFrame("Frame")
+keepOff:Hide()
+keepOff:SetScript("OnUpdate", function(self)
+    local saved = padMode
+    if not saved or saved.cursor ~= false or saved.freelook ~= true or H.IsGamepadInterface() then
+        self:Hide()
+        return
+    end
+    if SetGamePadCursorControl and IsGamePadCursorControlEnabled and IsGamePadCursorControlEnabled() then
+        pcall(SetGamePadCursorControl, false)
+        if H.debug and not self.said then
+            self.said = true
+            H.Log("pad cursor turned on by the ring: off again (R2 / R1 stay the ring's)")
+        end
+    end
+end)
+H.cursorKeepOff = keepOff   -- (tests)
+
 -- Returns true when it switched Blizzard's listener off (or hid it, in combat).
 local function ReleaseAxis()
     local wasHeld = axisHeld
@@ -773,6 +795,8 @@ end
 
 H.On("open", function()
     SavePadMode()
+    keepOff.said = nil
+    keepOff:Show()
     local status = HoldCamera()
     if H.debug then
         -- Who gets the stick's "up" key right now (Halo's aim key while a ring is open).
@@ -794,6 +818,7 @@ local function ReleaseCamera()
     release:Hide()
     catcher:Hide()
     ReleaseAxis()
+    keepOff:Hide()
     RestorePadMode()
 end
 H.cameraRelease = release   -- (tests)

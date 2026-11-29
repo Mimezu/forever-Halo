@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.47 — 2026-11-29
+
+- **R2 switches a ring's layer without the gamepad interface too.** An open ring turned the game's pad cursor on, and with that cursor R2 is a mouse left click (R1 a right click), so R2 clicked instead of switching. A ring opened from the pad now keeps the pad cursor off while it is open
+
 ## 0.9.46 — 2026-11-29
 
 - **Mounts** show in a ring again while you cannot ride right now (indoors, swimming), dimmed. Before, a ring built indoors had no mounts until it was next rebuilt. Mounts this character cannot have stay hidden
