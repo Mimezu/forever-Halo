@@ -62,7 +62,7 @@ with the **Style** button in the ring editor.
 The footer's **Layout A | B** switch (or `/halo layout a` / `/halo layout b`) picks how the window
 is drawn. Both have the same settings; A is the classic window and the default.
 
-- **B, Rings**: a header line with the ring's icon, name, **Only this character** and a **...** menu
+- **B, Rings**: a header line with the ring's icon, name, **This character** and a **...** menu
   (Duplicate, Make macro, Delete ring with a confirmation step); keys and style on one line; a
   bigger ring; beside it an inspector for the selected slice (or how to fill the ring when none is
   selected) and a **This ring** card (Hide what you can't use, Show tooltips, Spacing). The ring
@@ -81,7 +81,7 @@ is drawn. Both have the same settings; A is the classic window and the default.
 - Click **+** for emotes, target markers, other rings (nested), custom macros, and automatic lists.
 - Drag a slice to move it around the ring (let go outside the ring to cancel). Click a slice to select it (Earlier/Later, Remove). Right-click a slice removes it.
 - **Hide what you can't use now** leaves out unlearned spells and items not in your bags.
-- **Only this character** keeps a ring (and its keys) to the current character.
+- **This character** keeps a ring (and its keys) to the current character.
 - **Folders**: the list has a folder for this character, one for rings everyone uses, and one for
   each of your other characters (closed until you open them). A ring from another character is
   shown dimmed and locked; **Copy to this character** makes your own copy (it keeps its key and

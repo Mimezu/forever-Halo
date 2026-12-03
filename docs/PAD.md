@@ -7,7 +7,7 @@ Attach `MimezuPad` to it and to `HaloPlacer`. The ring itself (Ring.lua, Secure.
 | Where | D-pad | A | B | X | Y | L2 / R2 |
 |---|---|---|---|---|---|---|
 | Rings: list | rows (folders, rings) | select / open folder | close window | – | – | previous / next ring ("Ring") |
-| Rings: editor | Name skipped (edit box); Only this character, Duplicate (A) / ... (B), Key, Gamepad, Style | click | close window | – | – | as above |
+| Rings: editor | Name skipped (edit box); This character, Duplicate (A) / ... (B), Key, Gamepad, Style | click | close window | – | – | as above |
 | Rings: ring canvas | slots around the +, spatial | slot: select; +: Add menu | close window | – | slot: Remove (its right-click) | as above |
 | Rings: slice detail | Earlier, Later, Edit macro, Remove | click | close window | – | – | as above |
 | Rings: Spacing | one value row | – | close window | – | – | as above |
