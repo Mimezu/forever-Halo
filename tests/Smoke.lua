@@ -1598,9 +1598,11 @@ do
     H.DeleteRing(full.id)
     -- Built indoors: a mount you cannot ride right now still shows (dimmed); the other
     -- faction's and ones you do not own do not.
+    local journalReads = 0
     C_MountJournal = {
         GetMountIDs = function() return { 1, 2, 3 } end,
         GetMountInfoByID = function(id)
+            journalReads = journalReads + 1
             if id == 1 then return "Horse", 1, 1, false, false, nil, false, nil, nil, false, true end
             if id == 2 then return "Ram", 2, 1, false, false, nil, false, nil, nil, true, true end
             return "Raptor", 3, 1, false, false, nil, false, nil, nil, false, false
@@ -1611,6 +1613,7 @@ do
     travel.hideMissing = true
     live = H.ExpandRing(travel)
     check(#live == 1 and live[1].mountID == 1, "an owned mount shows while not usable here: " .. #live)
+    check(journalReads <= 3, "one journal read per mount on a build: " .. journalReads)
     check(H.SliceKnown({ kind = "mount", mountID = 1 }) and not H.SliceKnown({ kind = "mount", mountID = 2 }),
         "a placed mount hides only when this character cannot have it")
     local mountAttr = H.SliceAttributes({ kind = "mount", mountID = 1 })

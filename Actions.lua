@@ -587,8 +587,10 @@ local function ScanBags()
                 if id and not seen[id] then
                     seen[id] = true
                     local _, _, _, _, _, classID, subclassID = Call(C_Item.GetItemInfoInstant, id)
-                    local usable = C_Item.GetItemSpell and Call(C_Item.GetItemSpell, id)
                     local stone = HEALTHSTONES[id] == true
+                    -- (the item's spell only for consumables and healthstones)
+                    local usable
+                    if classID == 0 or stone then usable = C_Item.GetItemSpell and Call(C_Item.GetItemSpell, id) end
                     if (classID == 0 and usable) or stone then
                         -- Best first: quality, then item level; healthstones before everything.
                         local order = -(tonumber(Plain(info.quality)) or 0) * 1000 - (tonumber((Call(C_Item.GetDetailedItemLevelInfo, id))) or 0)
@@ -670,8 +672,9 @@ local function Mounts(limit)
     local out, all = {}, {}
     local ids = C_MountJournal and Call(C_MountJournal.GetMountIDs)
     for _, id in ipairs(ids or {}) do
-        local name, _, _, _, _, isFavorite, isCollected = MountInfo(id)
-        if isCollected and MountOwned(id) then
+        -- (one journal read per mount: the same test as MountOwned)
+        local name, _, _, _, _, isFavorite, isCollected, hideOnChar = MountInfo(id)
+        if isCollected and name ~= nil and hideOnChar ~= true then
             local s = { kind = "mount", mountID = id, auto = true, name = name }
             if isFavorite then out[#out + 1] = s else all[#all + 1] = s end
         end

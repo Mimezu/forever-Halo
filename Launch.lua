@@ -36,7 +36,7 @@ function H.SetWindowKey(key)
         end
     end
     if SaveBindings then SaveBindings(GetCurrentBindingSet and GetCurrentBindingSet() or 1) end
-    H.Fire("options")
+    H.Fire("options", "windowKey")
     return true
 end
 
@@ -185,7 +185,7 @@ function H.SetMinimapShown(on)
     MinimapSaved().hide = (not on) or nil
     if on then BuildMinimap() end
     if mini then mini:SetShown(on and true or false) end
-    H.Fire("options")
+    H.Fire("options", "minimap")
 end
 H.MinimapButton = function() return mini end   -- (tests)
 
