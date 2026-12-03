@@ -90,7 +90,11 @@ function H.WindowKeyCap(parent, width, height)
         end)
         if self.EnableGamePadButton then
             pcall(self.EnableGamePadButton, self, true)
-            self:SetScript("OnGamePadButtonDown", function(me, key) Assign(me, key) end)
+            -- B cancels, like Esc on the keyboard.
+            self:SetScript("OnGamePadButtonDown", function(me, key)
+                if key == "PAD2" then me:StopCapture(); return end
+                Assign(me, key)
+            end)
         end
     end)
     button:SetScript("OnHide", function(self) if capturing == self then self:StopCapture() end end)
