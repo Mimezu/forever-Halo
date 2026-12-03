@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.48 — 2026-12-03
+
+- **The ring shows the slice it uses.** With a pad on and the mouse: after the stick picked a slice, the ring highlighted the mouse's slice but used the stick's
+- Opening a nested ring clears the old slice's tooltip
+- **B cancels** setting the Open Halo key on the pad
+- **This character** (was "Only this character")
+- Lighter ring builds; login safe from a fault in the shared fishing file; reset keeps the pole swap
+
 ## 0.9.47 — 2026-11-29
 
 - **R2 switches a ring's layer without the gamepad interface too.** An open ring turned the game's pad cursor on, and with that cursor R2 is a mouse left click (R1 a right click), so R2 clicked instead of switching. A ring opened from the pad now keeps the pad cursor off while it is open
