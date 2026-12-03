@@ -1,7 +1,8 @@
--- The Halo window: a Legacy frame with two side tabs.
+-- The Halo window: a Legacy frame with three side tabs.
 --   Rings:   ring list on the left, the selected ring drawn as a ring on the right.
 --            Drag spells, items, mounts, toys, pets or macros onto it.
 --   Options: how rings open and behave, gamepad settings, a short how-to.
+--   Styles:  the ring styles side by side, and the default one.
 
 local _, H = ...
 
@@ -703,7 +704,7 @@ end
 -- Rings page ---------------------------------------------------------------------------------------
 -- The parts both layouts share (ring list, ring canvas, banner, macro editor, actions) are built
 -- here; BuildRings arranges them as layout A, H.BuildRingsB (OptionsModern.lua) as layout B.
-local LIST_W, ROW_H = 196, 40
+local LIST_W, LIST_ROW_H = 196, 40
 local FOLDER_H = 26
 
 local function NewRing()
@@ -815,7 +816,7 @@ local function RingList(page, x, y, w, h, o)
     local function Row(i)
         if rows[i] then return rows[i] end
         local row = CreateFrame("Button", nil, child)
-        row:SetSize(w - 30, ROW_H - 2)
+        row:SetSize(w - 30, LIST_ROW_H - 2)
         row.icon = RoundIcon(row, 30)
         row.icon:SetPoint("LEFT", o.tidy and 8 or 4, 0)
         row.name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -901,9 +902,9 @@ local function RingList(page, x, y, w, h, o)
                     n = n + 1
                     local row = Row(n)
                     row.folderKey, row.ringID = nil, ring.id
-                    row:SetHeight(ROW_H - 2)
+                    row:SetHeight(LIST_ROW_H - 2)
                     row:ClearAllPoints(); row:SetPoint("TOPLEFT", 0, -top)
-                    top = top + ROW_H
+                    top = top + LIST_ROW_H
                     row.stripe:Hide(); row.arrow:Hide(); row.folder:Hide(); row.count:Hide()
                     row.icon:Show(); row.name:Show(); row.key:Show()
                     row.icon:SetTexture(H.RingIcon(ring))

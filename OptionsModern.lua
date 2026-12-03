@@ -10,7 +10,7 @@
 
 local _, H = ...
 
-local GOLD, NOTE, PLAIN = { 1, 0.82, 0 }, { 0.80, 0.77, 0.70 }, { 0.82, 0.82, 0.82 }
+local GOLD, PLAIN = { 1, 0.82, 0 }, { 0.82, 0.82, 0.82 }
 local PLATE = "common-button-list-collapseExpand"
 
 -- Plates and cells ---------------------------------------------------------------------------------

@@ -4,7 +4,8 @@
 --
 -- Flow
 --   ring key down  -> open (at the cursor, or the screen centre in the gamepad interface)
---   ring key up    -> pointing at a slice: use it.  In the middle: the ring stays open.
+--   ring key up    -> pointing at a slice: use it.  In the middle: the ring stays open
+--                     (a gamepad hold closes it).
 --   while open     -> left click / gamepad confirm uses the pointed slice, number keys use a
 --                     slice directly, right click / gamepad cancel goes back or closes,
 --                     Escape or the ring key again closes.
@@ -933,11 +934,10 @@ function H.Compile()
     HookBindingStack()
     local script, keySig = table.concat(lines, "\n"), KeySignature()
     if RingKeysStale(keySig) then lastBound = ApplyRingKeys() end
-    local bound = lastBound
     if script ~= lastScript then header:Execute(script) end
     lastScript, lastKeySig = script, keySig
     button:SetScale(UIParent:GetEffectiveScale())
-    if H.debug then H.Log(("rings built: %d rings, %d keys bound"):format(#H.db.rings, bound)) end
+    if H.debug then H.Log(("rings built: %d rings, %d keys bound"):format(#H.db.rings, lastBound)) end
     H.Fire("compiled")
 end
 
