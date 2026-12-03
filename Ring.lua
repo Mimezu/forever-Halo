@@ -248,6 +248,8 @@ function PickLive()
         local st = C_GamePad.GetDeviceMappedState()
         local s = st and st.sticks and st.sticks[state.stickIndex]
         if s and s.len and s.len >= PAD_DEAD then dx, dy = s.x, s.y end
+        -- The secure Pick uses the kept stick pick before the mouse: show that one.
+        if not dx and state.stickyPick and state.stickyPick <= n then return state.stickyPick, false end
     end
     local fromStick = dx ~= nil
     if not dx then
@@ -402,6 +404,15 @@ local function ShowTooltip(i)
     tooltipShown = true
 end
 
+-- Nothing pointed: the ring's own name and help line, no tooltip or pointer.
+local function ShowNoPick()
+    HideTooltip()
+    label:SetText("")
+    SetCenterName(H.Option("labels") and state.ringName or "")
+    hint:SetText(H.Option("hints") and HintText() or "")
+    pointer:Hide()
+end
+
 local function SetPick(i)
     if state.pick == i then return end
     if state.pick and slots[state.pick] then slots[state.pick].over:Hide() end
@@ -417,11 +428,7 @@ local function SetPick(i)
         pointer:SetShown(state.hasPointer == true)
         ShowTooltip(i)
     else
-        HideTooltip()
-        label:SetText("")
-        SetCenterName(showLabels and state.ringName or "")
-        hint:SetText(H.Option("hints") and HintText() or "")
-        pointer:Hide()
+        ShowNoPick()
     end
 end
 
@@ -501,7 +508,9 @@ H.On("switch", function(rid, back)
     state.phase, state.t = "open", 0
     ring:SetAlpha(0.3)
     PlaceSlots(H.RingSkins.Anim(state.skin, 0))
-    SetPick(nil)
+    -- Load's layout already forgot the pick, so SetPick(nil) would do nothing:
+    -- clear what the old ring's slice left (tooltip, name, help line) here.
+    if state.pick then SetPick(nil) else ShowNoPick() end
     Sound("U_CHAT_SCROLL_BUTTON")
 end)
 

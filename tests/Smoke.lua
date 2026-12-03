@@ -1816,4 +1816,53 @@ do
     H.ToggleOptions(); advance(0.1)
 end
 
+-- Opening a nested ring clears what the old slice showed (tooltip, name, help line).
+do
+    padUI, combat = false, false
+    local inner = H.NewRing("Inner")
+    inner.slices = { { kind = "emote", token = "wave" }, { kind = "emote", token = "bow" } }
+    local outer = H.NewRing("Outer")
+    outer.slices = { { kind = "emote", token = "cheer" }, { kind = "ring", ringID = inner.id }, { kind = "emote", token = "dance" } }
+    outer.tooltips = true
+    H.Changed("nested tooltip"); advance(1)
+    local savedHide, hides = GameTooltip.Hide, 0
+    GameTooltip.Hide = function() hides = hides + 1 end
+    cursorX, cursorY = 500, 400
+    click("r" .. outer.id, true)
+    cursorX, cursorY = 500 + 100 * math.sin(math.rad(120)), 400 + 100 * math.cos(math.rad(120))
+    onUpdate(HaloRing, 0.2)
+    local before = hides
+    click("s2", true)
+    check(env.active == inner.id, "a nested slice opens its ring")
+    check(hides > before, "opening a nested ring hides the old slice's tooltip")
+    click("close", true); advance(1)
+    GameTooltip.Hide = savedHide
+    H.DeleteRing(outer.id); H.DeleteRing(inner.id)
+    H.Changed("nested tooltip"); advance(1)
+end
+
+-- With a pad on, a kept stick pick wins over the mouse: the ring shows the slice it uses.
+do
+    padUI, combat = false, false
+    local ring = H.NewRing("Kept pick")
+    ring.key = "F7"
+    ring.slices = { { kind = "emote", token = "cheer" }, { kind = "emote", token = "wave" }, { kind = "emote", token = "dance" } }
+    H.Changed("kept pick"); advance(1)
+    cursorX, cursorY = 500, 400
+    click("r" .. ring.id, true)
+    click("r" .. ring.id, false)
+    stickState.x, stickState.y, stickState.len = 0, 1, 1      -- flick up: slice 1
+    HaloRing.scripts.OnUpdate(HaloRing, 0.02)
+    stickState.x, stickState.y, stickState.len = 0, 0, 0
+    HaloRing.scripts.OnUpdate(HaloRing, 0.02)
+    cursorX, cursorY = 500 + 100 * math.sin(math.rad(240)), 400 + 100 * math.cos(math.rad(240))
+    HaloRing.scripts.OnUpdate(HaloRing, 0.02)
+    check(env.stickyPick == 1 and H.RingState.pick == 1, "the ring shows the kept stick pick, not the mouse")
+    click("LeftButton", false)
+    check(button.attributes.macrotext == "/cheer", "and uses that slice")
+    advance(1)
+    H.DeleteRing(ring.id)
+    H.Changed("kept pick"); advance(1)
+end
+
 print(("Halo smoke (with audit checks): %d checks passed"):format(assertions))
