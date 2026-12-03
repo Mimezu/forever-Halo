@@ -297,7 +297,7 @@ function H.StopRingKeyCapture() if capturing then capturing:StopCapture() end en
 -- Slice editing helpers ---------------------------------------------------------------------------
 local function CurrentRing() return selectedRing and H.GetRing(selectedRing) end
 
--- Rings meant for this character. A ring marked "Only this character" on another one is not
+-- Rings meant for this character. A ring marked "This character" on another one is not
 -- listed, offered as a nested ring or used for previews here.
 local function VisibleRings()
     local list = {}
@@ -1380,13 +1380,13 @@ local function BuildRings(page)
         pageRefresh[1]()
     end)
     function nameBox:Reset() local ring = CurrentRing(); self:SetText(ring and ring.name or "") end
-    local mine = Check(editor, "Only this character", 218, 0,
+    local mine = Check(editor, "This character", 218, 0,
         function() local r = CurrentRing(); return r and r.owner ~= nil end,
         function(on)
             local r = CurrentRing()
             if r then H.SetRingOwner(r, on and H.CharacterKey() or nil); H.Changed("owner") end
         end, 140)
-    Tooltip(mine, "Only this character", "Others can still copy it")
+    Tooltip(mine, "This character", "Others can still copy it")
     Tooltip(Button(editor, "Duplicate", 410, 0, EW - 410, function()
         local ring = CurrentRing()
         if ring then CopyCurrent(ring.owner, "here") end

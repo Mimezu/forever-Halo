@@ -1,7 +1,7 @@
 -- Layout B of the Halo window (the footer's Layout A | B switch, /halo layout a|b).
 -- Same settings and the same ring parts as layout A (Options.lua builds those and hands
 -- them over as K); only the arrangement differs:
---   Rings:   a header line (icon, name, Only this character, a ... menu for Duplicate, Macro and
+--   Rings:   a header line (icon, name, This character, a ... menu for Duplicate, Macro and
 --            Delete), one line of keys and style, the ring bigger, and beside it an inspector:
 --            the selected slice, or how to fill the ring, and a This ring card.
 --   Options: one label column and one control column per card; a group of choices or a
@@ -380,7 +380,7 @@ function H.BuildRingsB(page, K)
     editor:SetSize(EW, Hh)
     local empty = K.Note(page, "No rings", EX + 20, -40, EW - 40)
 
-    -- Header line: icon, name, Only this character, ... menu.
+    -- Header line: icon, name, This character, ... menu.
     local ringIcon = K.RoundIcon(editor, 36)
     ringIcon:SetPoint("TOPLEFT", 0, -2)
     local nameBox = K.EditBox(editor, 42, -8, 206, function(text)
@@ -392,13 +392,13 @@ function H.BuildRingsB(page, K)
     nameBox:SetFontObject("GameFontHighlightLarge")
     function nameBox:Reset() local ring = K.CurrentRing(); self:SetText(ring and ring.name or "") end
     Tip(nameBox, "Name", "Enter: keep · Esc: undo")
-    local mine = K.Check(editor, "Only this character", 262, -6,
+    local mine = K.Check(editor, "This character", 262, -6,
         function() local r = K.CurrentRing(); return r and r.owner ~= nil end,
         function(on)
             local r = K.CurrentRing()
             if r then H.SetRingOwner(r, on and H.CharacterKey() or nil); H.Changed("owner") end
         end, 140)
-    Tip(mine, "Only this character", "Others can still copy it")
+    Tip(mine, "This character", "Others can still copy it")
     local more = K.Button(editor, "...", EW - 36, -6, 36, nil, 24)
     more:SetScript("OnClick", function(self)
         local ring = K.CurrentRing()
