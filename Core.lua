@@ -365,7 +365,9 @@ events:SetScript("OnEvent", function(_, event, arg1)
             H.db.fishing = type(H.db.fishing) == "table" and H.db.fishing or {}
             local key = H.CharacterKey()
             H.db.fishing[key] = type(H.db.fishing[key]) == "table" and H.db.fishing[key] or {}
-            MimezuFishing.Attach(H.db.fishing[key])
+            -- (shared file: a fault in it must not stop Halo's login)
+            local ok, err = pcall(MimezuFishing.Attach, H.db.fishing[key])
+            if not ok then H.ReportError(err) end
         end
         if H.debug then H.Log("login / reload (debug on) | Halo " .. tostring(H.version)) end
         H.Fire("login")
@@ -411,8 +413,10 @@ SlashCmdList.HALO = function(message)
         local old = H.db
         HaloDB = Migrate({})
         H.db = HaloDB
-        -- Keep the debug setting and log.
+        -- Keep the debug setting and log, and the fishing pole swap's weapons
+        -- (Gamepad Companion's too, and still attached to the old table).
         H.db.debug, H.db.debugLog = old.debug, old.debugLog
+        H.db.fishing = old.fishing
         if H.ForgetCompile then H.ForgetCompile() end
         H.Changed("rings")
         H.Fire("options")
