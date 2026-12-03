@@ -510,7 +510,7 @@ H.On("switch", function(rid, back)
     PlaceSlots(H.RingSkins.Anim(state.skin, 0))
     -- Load's layout already forgot the pick, so SetPick(nil) would do nothing:
     -- clear what the old ring's slice left (tooltip, name, help line) here.
-    if state.pick then SetPick(nil) else ShowNoPick() end
+    ShowNoPick()
     Sound("U_CHAT_SCROLL_BUTTON")
 end)
 
