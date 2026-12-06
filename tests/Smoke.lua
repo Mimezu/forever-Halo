@@ -1232,6 +1232,70 @@ do
     check(#H.db.rings == n0, "test rings removed")
 end
 
+-- Copying all of a character's rings (Heirloom: Halo.CopyOwnedRings).
+do
+    local me = H.CharacterKey()
+    check(Halo.OwnerKey() == me and me == "Mime-Forever", "OwnerKey is this character's key")
+    local n0, next0 = #H.db.rings, H.db.nextId
+    local K = "Kaelen-Forever"
+    local a = H.NewRing("Kaelen A"); a.key, a.padKey = "CTRL-F8", "PAD6"
+    H.SetRingOwner(a, K); a.ownerClass, a.ownerFull = "PALADIN", "Kaelen Ashdown"
+    a.slices = { { kind = "spell", spell = "Holy Light" } }
+    local shared = H.NewRing("Shared nested")
+    local third = H.NewRing("Zed nested"); third.owner = "Zed-Forever"
+    local b = H.NewRing("Kaelen B"); b.owner, b.ownerClass = K, "PALADIN"
+    b.slices = { { kind = "ring", ringID = a.id }, { kind = "ring", ringID = shared.id },
+        { kind = "ring", ringID = third.id } }
+    local mineBefore = 0
+    for _, ring in ipairs(H.db.rings) do if ring.owner == me then mineBefore = mineBefore + 1 end end
+    local copies, notes = Halo.CopyOwnedRings(K)
+    check(type(copies) == "table" and #copies == 2, "both of Kaelen's rings copied")
+    local ca, cb = copies[1], copies[2]
+    check(ca.id ~= a.id and cb.id ~= b.id and ca.id ~= cb.id and ca.id >= next0 and cb.id >= next0
+        and H.db.nextId > math.max(ca.id, cb.id), "new ids from nextId")
+    check(ca.owner == me and ca.ownerClass == "MAGE" and ca.ownerFull == "Mime Blanche" and cb.owner == me,
+        "copies belong to this character")
+    check(ca.key == "CTRL-F8" and ca.padKey == "PAD6", "key and gamepad button kept")
+    check(ca.name == "Kaelen A" and cb.name == "Kaelen B", "names kept")
+    check(#cb.slices == 2 and cb.slices[1].ringID == ca.id and cb.slices[2].ringID == shared.id,
+        "nested ring points at the copy; everyone's ring kept")
+    check(#notes == 1 and notes[1]:find("1 nested ring", 1, true), "the third character's nested ring left out, said so")
+    check(a.owner == K and a.key == "CTRL-F8" and b.owner == K and #b.slices == 3 and b.slices[1].ringID == a.id,
+        "source rings untouched")
+    ca.slices[1].spell = "Fireball"
+    check(a.slices[1].spell == "Holy Light", "copies are independent")
+    -- Refusals: same character, another target, unknown, combat. Nobody's rings: an empty list.
+    check(Halo.CopyOwnedRings(me) == false, "not from this character")
+    check(Halo.CopyOwnedRings(K, "Zed-Forever") == false, "only to this character")
+    check(Halo.CopyOwnedRings(nil) == false, "a key is needed")
+    local none = Halo.CopyOwnedRings("Nobody-Here")
+    check(type(none) == "table" and #none == 0, "nobody's rings: nothing copied")
+    combat = true
+    local ok, why = Halo.CopyOwnedRings(K)
+    check(ok == false and why == "In combat.", "not in combat")
+    combat = false
+    for _, ring in ipairs({ a, b, shared, third, ca, cb }) do H.DeleteRing(ring.id) end
+    check(#H.db.rings == n0, "test rings removed")
+
+    -- No surname: the GUID is the key ("Name-" could be shared); old "Name-Realm" rings move to it.
+    local realFull = UnitFullName
+    UnitGUID = function() return "Player-1-00ABCDEF" end
+    UnitFullName = function() return "Solo", nil end
+    check(H.CharacterKey() == "Player-1-00ABCDEF" and H.OwnerName("Player-1-00ABCDEF") == nil, "no surname: GUID key")
+    UnitFullName = function() return "Solo", "" end
+    check(H.CharacterKey() == "Player-1-00ABCDEF", "empty surname: GUID key")
+    local old = H.NewRing("Solo's"); old.owner, old.ownerClass = "Solo-Forever", "MAGE"
+    local otherClass = H.NewRing("Other Solo's"); otherClass.owner, otherClass.ownerClass = "Solo-", "PRIEST"
+    H.Fire("login")
+    check(old.owner == "Player-1-00ABCDEF" and otherClass.owner == "Solo-", "old key's rings move to the GUID (same class only)")
+    local groups = H.RingGroups()
+    check(groups[1].title ~= "Player" and groups[1].rings[1] == old, "folder named after the character, not the GUID")
+    H.DeleteRing(old.id); H.DeleteRing(otherClass.id)
+    UnitFullName, UnitGUID = realFull, nil
+    check(H.CharacterKey() == "Mime-Forever", "surname back: Name-Last")
+    H.Fire("login")
+end
+
 -- 9. Options window builds and refreshes on both pages.
 -- A ring made "only this character" on another character is not listed here.
 local foreign = { id = 9999, name = "Foreign ring", owner = "Somebody-Elsewhere", slices = {} }

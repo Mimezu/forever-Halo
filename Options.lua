@@ -653,7 +653,10 @@ function H.RingGroups()
             list[#list + 1] = ring
         end
     end
-    table.sort(order, function(a, b) return (H.OwnerName(a) or a):lower() < (H.OwnerName(b) or b):lower() end)
+    local function SortName(owner)
+        return (H.OwnerName(owner) or H.RingOwnerName(byOwner[owner][1]) or owner):lower()
+    end
+    table.sort(order, function(a, b) return SortName(a) < SortName(b) end)
     local myRealm = myKey:match("%-(.+)$")
     local groups = {
         { key = "mine", title = H.CharacterFullName() or "This character", rings = mineList, class = H.CharacterClass() },
@@ -661,7 +664,8 @@ function H.RingGroups()
     }
     for _, owner in ipairs(order) do
         local _, realm = owner:match("^([^%-]+)%-(.+)$")
-        local name = H.RingOwnerName(byOwner[owner][1])
+        if H.IsGuidKey(owner) then realm = nil end
+        local name = H.RingOwnerName(byOwner[owner][1]) or "?"
         local title = realm and realm ~= myRealm and (name .. " (" .. realm .. ")") or name
         groups[#groups + 1] = { key = owner, title = title, rings = byOwner[owner],
             class = byOwner[owner][1].ownerClass, foreign = true }
@@ -1290,7 +1294,20 @@ local function ForeignBar(editor, EW)
     local strip = foreignBar:CreateTexture(nil, "BORDER")
     strip:SetPoint("TOPLEFT"); strip:SetPoint("TOPRIGHT"); strip:SetHeight(80)
     strip:SetColorTexture(0.07, 0.05, 0.03, 0.97)
-    local foreignText = Text(foreignBar, "", 10, -8, "GameFontHighlight", EW - 20)
+    local foreignText = Text(foreignBar, "", 10, -8, "GameFontHighlight", EW - 150)
+    -- Every ring of that character, to this one (new character: start from another's rings).
+    Tooltip(Button(foreignBar, "Copy all rings", EW - 130, -4, 120, function()
+        local ring = CurrentRing()
+        if not (ring and ring.owner) then return end
+        local from = H.RingOwnerName(ring) or "another character"
+        local copies, notes = H.CopyOwnedRings(ring.owner)
+        if not copies then H.Print(notes); return end
+        if copies[1] then selectedRing, selectedSlice = copies[1].id, nil end
+        H.db.window.folders.mine = false   -- show them: open this character's folder
+        H.Print(("Copied %d %s from %s."):format(#copies, #copies == 1 and "ring" or "rings", from))
+        for _, note in ipairs(notes) do H.Print(note) end
+        pageRefresh[1]()
+    end, 24), "Copy all rings")
     Tooltip(Button(foreignBar, "Copy to this character", 10, -46, 178, function()
         CopyCurrent(H.CharacterKey(), "to this character")
     end, 24), "Copy to this character")

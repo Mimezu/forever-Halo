@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.53 — 2026-12-06
+
+- **Copy all rings**: on another character's ring, copies every ring of theirs to this character (keys kept unless taken here, nested rings follow the copies)
+- A character without a surname keeps its rings under its own key, so two such characters never share them
+- For other addons: `Halo.OwnerKey()` and `Halo.CopyOwnedRings(fromOwnerKey)`
+
 ## 0.9.52 — 2026-12-06
 
 - **Lighter rebuilds.** Loot, gear, zone and mount changes keep the last mount and pet lists; keyboard chords stop rebinding every key

@@ -4,7 +4,7 @@
 local ADDON, H = ...
 Halo = H
 
-H.version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version") or "0.9.52"
+H.version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version") or "0.9.53"
 H.MAX_SLICES = 12
 
 local DEFAULT_OPTIONS = {
@@ -84,9 +84,32 @@ function H.Print(...)
     print("|cffe8c070Halo|r", ...)
 end
 
+local function Readable(value)
+    if issecretvalue and issecretvalue(value) then return nil end
+    return value
+end
+
+-- The key rings and settings are kept under for this character: "Name-Last" (Forever's
+-- UnitFullName gives the surname). A character without a surname would get "Name-" (or
+-- "Name-Realm"), which two such characters could share: it uses its GUID instead.
+local function LegacyKeys(name)
+    return name .. "-" .. (GetRealmName() or "?"), name .. "-"
+end
 function H.CharacterKey()
-    local name, realm = UnitFullName("player")
-    return (name or "?") .. "-" .. (realm or GetRealmName() or "?")
+    local name, last = UnitFullName("player")
+    name, last = Readable(name), Readable(last)
+    if type(last) == "string" and last ~= "" then return (name or "?") .. "-" .. last end
+    local guid = UnitGUID and Readable(UnitGUID("player"))
+    if type(guid) == "string" and guid ~= "" then return guid end
+    return (name or "?") .. "-" .. (GetRealmName() or "?")
+end
+
+-- Public: this character's owner key (Heirloom uses it).
+function H.OwnerKey() return H.CharacterKey() end
+
+-- A GUID owner key ("Player-…"): a character without a surname.
+function H.IsGuidKey(owner)
+    return type(owner) == "string" and owner:match("^Player%-") ~= nil
 end
 
 -- Settings ----------------------------------------------------------------------------------
@@ -171,6 +194,7 @@ function H.CharacterClass()
 end
 
 function H.OwnerName(owner)
+    if H.IsGuidKey(owner) then return nil end
     return owner and (owner:match("^([^%-]+)") or owner) or nil
 end
 
@@ -183,7 +207,7 @@ function H.CharacterFullName()
             return (name:gsub("%-.*$", ""))
         end
     end
-    return H.OwnerName(H.CharacterKey())
+    return H.OwnerName(H.CharacterKey()) or Readable(UnitName and UnitName("player"))
 end
 
 -- Who a ring belongs to: a character key ("Name-Realm"), or nil for every character. The
@@ -207,6 +231,17 @@ end
 -- logs in.
 H.On("login", function()
     local key, class, full = H.CharacterKey(), H.CharacterClass(), H.CharacterFullName()
+    -- A character without a surname used to own rings as "Name-Realm" or "Name-"; its GUID
+    -- key takes them over (the first such character of that class to log in).
+    local name = Readable(UnitFullName("player"))
+    if H.IsGuidKey(key) and type(name) == "string" and name ~= "" then
+        local old1, old2 = LegacyKeys(name)
+        for _, ring in ipairs(H.db.rings) do
+            if (ring.owner == old1 or ring.owner == old2) and (ring.ownerClass == nil or ring.ownerClass == class) then
+                ring.owner = key
+            end
+        end
+    end
     for _, ring in ipairs(H.db.rings) do
         if ring.owner == key then
             if ring.ownerClass ~= class then ring.ownerClass = class end
@@ -235,19 +270,15 @@ local function KeyConflict(key)
     return H.KeyTakenBy and H.KeyTakenBy(key, -1) or nil
 end
 
--- Copies a ring (any character's) to `owner` (a character key, or nil for everyone). The
--- copy keeps the key and gamepad button unless something here already uses them. Nested
--- rings that the new owner could not see are left out. Returns the copy and a list of
--- sentences describing what was dropped.
-function H.CopyRing(id, owner)
-    local source = H.GetRing(id)
-    if not source then return nil end
+-- One copy for `owner`: new id, owner, a name not seen there, the keys unless taken here
+-- (said in `notes`). Inserted into the list, so the next copy sees its keys and name.
+-- Nested rings are left as they are.
+local function CopyOne(source, owner, notes)
     local copy = DeepCopy(source)
     copy.id = H.db.nextId
     H.db.nextId = H.db.nextId + 1
     copy.owner, copy.ownerClass, copy.ownerFull, copy.key, copy.padKey = nil, nil, nil, nil, nil
     H.SetRingOwner(copy, owner)
-    local notes = {}
     local function Seen(candidate)
         for _, ring in ipairs(H.db.rings) do
             if ring.name == candidate and (not ring.owner or ring.owner == owner) then return true end
@@ -271,10 +302,18 @@ function H.CopyRing(id, owner)
             end
         end
     end
+    table.insert(H.db.rings, copy)
+    return copy
+end
+
+-- Drops a copy's nested rings that `owner` could not see (remap: old ring id -> copy id,
+-- applied first). Says so in `notes`.
+local function FixNested(copy, owner, notes, remap)
     local dropped = 0
     for i = #copy.slices, 1, -1 do
         local slice = copy.slices[i]
         if slice.kind == "ring" then
+            if remap and remap[slice.ringID] then slice.ringID = remap[slice.ringID] end
             local target = H.GetRing(slice.ringID)
             if not target or (target.owner and target.owner ~= owner) then
                 table.remove(copy.slices, i)
@@ -286,9 +325,56 @@ function H.CopyRing(id, owner)
         notes[#notes + 1] = ("%d nested %s of another character left out"):format(
             dropped, dropped == 1 and "ring" or "rings")
     end
-    table.insert(H.db.rings, copy)
+end
+
+-- Copies a ring (any character's) to `owner` (a character key, or nil for everyone). The
+-- copy keeps the key and gamepad button unless something here already uses them. Nested
+-- rings that the new owner could not see are left out. Returns the copy and a list of
+-- sentences describing what was dropped.
+function H.CopyRing(id, owner)
+    local source = H.GetRing(id)
+    if not source then return nil end
+    local notes = {}
+    local copy = CopyOne(source, owner, notes)
+    FixNested(copy, owner, notes)
     H.Changed("rings")
     return copy, notes
+end
+
+--[[ Public (Heirloom uses it): copies every ring owned by `fromOwnerKey` to this character.
+    Halo.CopyOwnedRings(fromOwnerKey [, toOwnerKey])
+      fromOwnerKey: another character's owner key (Halo.OwnerKey() on that character).
+      toOwnerKey: nil or this character's key (Halo.OwnerKey()); anything else is refused.
+    Each copy gets a new id and this character as owner (class, full name), keeps its key
+    and gamepad button unless something here already uses them, and its nested rings point
+    at the copies (nested rings of a third character are left out). Spells this character
+    does not know are copied as they are (hidden or greyed like any unknown spell).
+    The source rings are not changed.
+    Returns copies, notes (a list of the new rings in source order, possibly empty, and a
+    list of sentences about what was left out), or false, reason. Never errors. ]]
+function H.CopyOwnedRings(fromOwnerKey, toOwnerKey)
+    if InCombatLockdown() then return false, "In combat." end
+    if not (H.db and H.db.rings) then return false, "Halo is not loaded yet." end
+    local me = H.CharacterKey()
+    if toOwnerKey ~= nil and toOwnerKey ~= me then return false, "Only to this character." end
+    if type(fromOwnerKey) ~= "string" or fromOwnerKey == "" then return false, "No character given." end
+    if fromOwnerKey == me then return false, "Same character." end
+    local ok, copies, notes = pcall(function()
+        local sources = {}
+        for _, ring in ipairs(H.db.rings) do
+            if ring.owner == fromOwnerKey then sources[#sources + 1] = ring end
+        end
+        local made, notes, remap = {}, {}, {}
+        for i, source in ipairs(sources) do
+            made[i] = CopyOne(source, me, notes)
+            remap[source.id] = made[i].id
+        end
+        for _, copy in ipairs(made) do FixNested(copy, me, notes, remap) end
+        return made, notes
+    end)
+    if not ok then return false, tostring(copies) end
+    if #copies > 0 then H.Changed("rings") end
+    return copies, notes
 end
 
 function H.NewRing(name)
