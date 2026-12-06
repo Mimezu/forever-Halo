@@ -4,7 +4,7 @@
 -- (a key, a ring slice, a bar slot): one press puts the best pole from the bags in your hands,
 -- the next puts back the weapons you held before. The macro's conditions ([equipped:Fishing
 -- Poles]) pick the way at the press, so it stays right in combat, where nothing can be rebuilt.
-local VERSION = 1
+local VERSION = 2                          -- 2: the bag walk for poles is kept until the bags change
 local lib = _G.MimezuFishing
 if type(lib) == "table" and (tonumber(lib.version) or 0) >= VERSION then return end
 lib = type(lib) == "table" and lib or {}
@@ -87,9 +87,25 @@ function lib.Best(items, level)
     return best and best.id or nil
 end
 
--- The poles in the bags
-function lib.Poles()
-    local out, seen = {}, {}
+-- Which poles the bags hold: walking every slot is the costly part (a ring with the swap reads
+-- it on every open), so the IDs found are kept until the bags or hands change. lib.Forget()
+-- drops them (hosts' tests that change the bags without events). None found is not kept.
+function lib.Forget() lib.poleIDs = nil end
+if not lib.events and type(CreateFrame) == "function" then
+    local ok, frame = pcall(CreateFrame, "Frame")
+    if ok and frame then lib.events = frame end
+end
+if lib.events then
+    for _, event in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED" }) do
+        pcall(lib.events.RegisterEvent, lib.events, event)
+    end
+    lib.events:SetScript("OnEvent", function() lib.Forget() end)
+end
+lib.Forget()
+
+local function PoleIDs()
+    if lib.poleIDs then return lib.poleIDs end
+    local ids, seen = {}, {}
     local C = type(C_Container) == "table" and C_Container or {}
     for bag = 0, (NUM_BAG_SLOTS or 4) do
         for slot = 1, tonumber((Call(C.GetContainerNumSlots, bag))) or 0 do
@@ -97,11 +113,21 @@ function lib.Poles()
             local id = info and tonumber(info.itemID)
             if id and not seen[id] and lib.IsPoleItem(id) then
                 seen[id] = true
-                local _, _, quality, ilvl, reqLevel = Call(Item().GetItemInfo or GetItemInfo, id)
-                out[#out + 1] = { id = id, quality = quality, ilvl = ilvl, reqLevel = reqLevel,
-                    usable = Call(Item().IsUsableItem, id) and true or false }
+                ids[#ids + 1] = id
             end
         end
+    end
+    if #ids > 0 and lib.events then lib.poleIDs = ids end
+    return ids
+end
+
+-- The poles in the bags (item data and usability read now: they change without a bag event)
+function lib.Poles()
+    local out = {}
+    for _, id in ipairs(PoleIDs()) do
+        local _, _, quality, ilvl, reqLevel = Call(Item().GetItemInfo or GetItemInfo, id)
+        out[#out + 1] = { id = id, quality = quality, ilvl = ilvl, reqLevel = reqLevel,
+            usable = Call(Item().IsUsableItem, id) and true or false }
     end
     return out
 end

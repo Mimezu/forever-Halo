@@ -281,7 +281,7 @@ end
 
 -- ADDON_LOADED + login. A save from before 0.9.20 still holds stickButtonsSaved.
 local events
-for _, f in ipairs(frames) do if f.scripts.OnEvent and not events and f ~= MimezuPad.events then events = f end end   -- (Halo's own, not the pad library's)
+for _, f in ipairs(frames) do if f.scripts.OnEvent and not events and f ~= MimezuPad.events and f ~= MimezuFishing.events then events = f end end   -- (Halo's own, not the libraries')
 HaloDB = { stickButtonsSaved = "0" }
 events.scripts.OnEvent(events, "ADDON_LOADED", "Halo")
 check(H.db and #H.db.rings == 3, "starter rings")
@@ -2022,5 +2022,29 @@ do
     click("close", true); advance(1)
     check(env.RINGS[ring.id].n == 2 and not H.compileInfo.waiting, "closed: built")
     H.DeleteRing(ring.id); H.Changed("wait"); advance(1)
+end
+-- The fishing pole swap keeps which poles the bags hold until the bags change.
+do
+    local lib = MimezuFishing
+    check(lib.version == 2 and lib.events ~= nil, "MimezuFishing 2 listens for bag changes")
+    local realInstant, realInfo = C_Item.GetItemInfoInstant, C_Container.GetContainerItemInfo
+    C_Item.GetItemInfoInstant = function(id)
+        if id == 6256 then return id, nil, nil, nil, 1, 2, 20 end
+        return realInstant(id)
+    end
+    local walks = 0
+    C_Container.GetContainerItemInfo = function(...) walks = walks + 1; return realInfo(...) end
+    bags[0][#bags[0] + 1] = { itemID = 6256, quality = 1 }
+    lib.events.scripts.OnEvent(lib.events, "BAG_UPDATE_DELAYED")
+    check(lib.BestPole() == 6256, "a pole in the bags")
+    local w = walks
+    check(lib.BestPole() == 6256 and (lib.Look()) == "Item6256" and walks == w, "the next looks do not walk the bags again")
+    table.remove(bags[0])
+    lib.events.scripts.OnEvent(lib.events, "BAG_UPDATE_DELAYED")
+    check(lib.BestPole() == nil and walks > w, "bags changed: walked again, the pole is gone")
+    w = walks
+    lib.BestPole()
+    check(walks > w, "no pole: nothing kept")
+    C_Item.GetItemInfoInstant, C_Container.GetContainerItemInfo = realInstant, realInfo
 end
 print(("Halo smoke (2026-12-06 pass): %d checks passed"):format(assertions))
