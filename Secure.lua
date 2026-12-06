@@ -52,10 +52,8 @@ header:Execute([[
     PASS, PADLT, PADRT = newtable(), nil, nil
     active, sticky, held, cx, cy = nil, false, nil, 0.5, 0.5
     -- The pointing stick's direction keys held right now (u, d, l, r), whether the stick
-    -- pointed while this ring was open (a release only counts after that), the furthest
-    -- tilt seen, and the last key pressed with where the stick was then.
+    -- pointed while this ring was open (a release only counts after that).
     aimHeld, aimArmed = newtable(), false
-    aimMax, aimLast, aimPX, aimPY = 0, nil, 0, 0
     ATTRS = newtable("type", "spell", "item", "macro", "macrotext", "toy", "equipmentset", "unit")
 
     SetKeys = [==[
@@ -114,7 +112,7 @@ header:Execute([[
         end
         stickyPick = nil
         aimCount = 0
-        wipe(aimHeld); aimArmed, aimMax, aimLast = false, 0, nil
+        wipe(aimHeld); aimArmed = false
         wipe(stack)
         -- The full-screen click catcher is only for the mouse. In the gamepad interface it
         -- stays hidden: a clickable full-screen frame switches the gamepad to cursor control
@@ -138,7 +136,7 @@ header:Execute([[
         local was = active
         active, sticky, held, layerRoot, layerLocked = nil, false, nil, nil, nil
         stickyPick = nil
-        wipe(aimHeld); aimArmed, aimMax, aimLast = false, 0, nil
+        wipe(aimHeld); aimArmed = false
         wipe(stack)
         wipe(gameHeld); gameHeldAny = false
         keys:ClearBindings()
@@ -214,7 +212,7 @@ header:Execute([[
         if not r or r.n == 0 or rid == active then return false end
         stack[#stack + 1] = active
         active, sticky = rid, true
-        stickyPick, aimArmed, aimMax, aimLast = nil, false, 0, nil
+        stickyPick, aimArmed = nil, false
         owner:Run(SetKeys)
         owner:CallMethod("OnRingSwitch", rid, false)
         return false
@@ -225,7 +223,7 @@ header:Execute([[
         if n == 0 then return owner:Run(Close) end
         active, sticky = stack[n], true
         stack[n] = nil
-        stickyPick, aimArmed, aimMax, aimLast = nil, false, 0, nil
+        stickyPick, aimArmed = nil, false
         owner:Run(SetKeys)
         owner:CallMethod("OnRingSwitch", active, true)
     ]==]
@@ -242,7 +240,7 @@ header:Execute([[
         if not r or r.n == 0 or target == active then return end
         wipe(stack)
         active = target
-        stickyPick, aimArmed, aimMax, aimLast = nil, false, 0, nil
+        stickyPick, aimArmed = nil, false
         owner:Run(SetKeys)
         owner:CallMethod("OnRingSwitch", target, not down)
     ]==]
@@ -405,28 +403,23 @@ header:WrapScript(button, "OnClick", [[
         local s = st and st.sticks and st.sticks[OPT.stick]
         local len, x, y = s and s.len or 0, s and s.x or 0, s and s.y or 0
         -- Use on release (option): use the slice the stick pointed at once it is let go.
-        -- The game sends only ONE release per press: when two directions are held (a
-        -- diagonal), or after a turn around the edge, the later releases never come. So the
-        -- decision is made on this release:
-        --   turning  the stick is still out at the edge (0.9+, near the furthest it went)
-        --            and has moved on since the last press: it points at another slice;
-        --   let go   anything else: on its way back to the middle, or a key flickering at
-        --            the edge of its zone while the stick is held still on the slice.
+        -- A release only counts as letting go when the stick is no longer out at the rim.
+        -- With the stick still out (0.9+), a direction let go is the stick turning around the
+        -- edge, or a key flickering at the edge of its zone while the thumb rests or hesitates
+        -- on a slice: never a use. (Seen in game: hovering on the border of two slices sent
+        -- such releases at full tilt, and the slice was used without letting go.)
+        -- The game sends only ONE release per press when two directions are held (a
+        -- diagonal), so the first release on the way back to the middle decides.
+        -- If no release comes when the stick is let go, the ring stays open on the slice:
+        -- A uses it, B cancels.
         -- The key release is a real input, so the button can still cast or use an item
         -- here, in combat too.
-        local turning = false
-        if not down then
-            local mx, my = x - aimPX, y - aimPY
-            turning = len >= 0.9 and len >= aimMax - 0.12
-                and (aimLast ~= dir or mx * mx + my * my > 0.0225)
-        end
+        local pointing = not down and len >= 0.9
         if down then
             aimHeld[dir], aimArmed = true, true
-            aimLast, aimPX, aimPY = dir, x, y
         else
             aimHeld[dir] = nil
         end
-        if len > aimMax then aimMax = len end
         -- The direction is read when a key is pressed (the stick just crossed the game's
         -- threshold) and when one is let go while the stick is still well out (turning
         -- around the edge), never on the way back to the middle, where it can drift.
@@ -435,7 +428,7 @@ header:WrapScript(button, "OnClick", [[
         local result, use = "", nil
         if not down and OPT.padRelease then
             local r = RINGS[active]
-            if turning and held ~= "" then result = "still pointing: turning (" .. held .. ")"
+            if pointing then result = "still pointing (" .. (held ~= "" and held or "-") .. ")"
             elseif not aimArmed then result = "not used: no pointing since the ring opened"
             elseif not (stickyPick and r and stickyPick <= r.n) then result = "not used: no slice"
             else result, use = "use slice " .. stickyPick, stickyPick end

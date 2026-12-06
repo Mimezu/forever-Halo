@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.50 — 2026-12-06
+
+- **Stick released: Use no longer fires while you hold the stick.** Hesitating on the border of two slices used one; now only letting go uses. If a let-go is ever missed, A uses the slice
+
 ## 0.9.49 — 2026-12-06
 
 - **Gamepad Companion layers pass through.** L2 + R2 on a ring's button (R3) runs Companion's action there, not the R2 ring. Same for L2 or R2 when Halo has no ring for it

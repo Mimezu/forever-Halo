@@ -543,17 +543,38 @@ check(env.stickyPick == 3, "lower left: slice 3")
 stickState.x, stickState.y, stickState.len = -0.69, -0.52, 0.86
 check(click("aimd", false) == "LeftButton" and button.attributes.macrotext == "/say hi" and env.active == nil,
     "an early release (0.86) on the way back uses the slice")
--- Seen in game (0.9.7): the stick held still on a slice, right where a direction starts; the
--- game presses and releases that direction without the stick moving. That was the one
--- release, so it counts as letting go (the real let-go would send nothing).
+-- The stick held still on a slice, right where a direction starts: the game presses and
+-- releases that direction without the stick moving. The stick is still out: nothing is used.
 click("p" .. rid, true); click("p" .. rid, false)
 stickState.x, stickState.y, stickState.len = -0.2, -0.45, 0.49
 click("aimd", true)
 stickState.x, stickState.y, stickState.len = -0.51, -0.99, 1.12
 click("aiml", true)
 stickState.x, stickState.y, stickState.len = -0.5, -0.99, 1.11
-check(click("aiml", false) == "LeftButton" and button.attributes.macrotext == "/say hi" and env.active == nil,
-    "a direction flickering at the edge while the stick is held still uses the slice")
+check(click("aiml", false) == false and env.active == rid,
+    "a direction flickering at the edge while the stick is held still uses nothing")
+stickState.x, stickState.y, stickState.len = -0.05, -0.1, 0.12
+check(click("aimd", false) == "LeftButton" and button.attributes.macrotext == "/say hi" and env.active == nil,
+    "then letting go uses the slice")
+-- Seen in game: hesitating on the border of two slices, the stick fully out. The game
+-- presses and releases directions there (a key down, then up 0.4 s later, the stick barely
+-- moved). That used the slice before the stick was let go; now nothing is used.
+click("p" .. rid, true); click("p" .. rid, false)
+stickState.x, stickState.y, stickState.len = -0.32, -0.15, 0.36
+click("aiml", true)
+stickState.x, stickState.y, stickState.len = -0.91, -0.53, 1.05
+click("aimd", true)
+stickState.x, stickState.y, stickState.len = -0.95, -0.50, 1.07
+check(click("aimd", false) == false and env.active == rid, "hesitating on a border: a release at full tilt uses nothing")
+stickState.x, stickState.y, stickState.len = -0.93, -0.55, 1.08
+click("aimd", true)
+stickState.x, stickState.y, stickState.len = -0.97, -0.48, 1.08
+check(click("aimd", false) == false and env.active == rid, "hesitating again: still nothing used")
+check(env.stickyPick == 3, "the pointed slice is kept")
+-- No release on the let-go (the game may drop it): the ring stays open on the slice; A uses it.
+stickState.x, stickState.y, stickState.len = 0, 0, 0
+check(click("use", true) == "LeftButton" and button.attributes.macrotext == "/say hi" and env.active == nil,
+    "A uses the kept slice when no release came")
 -- The stick swings through the middle: the game drops the first direction's release. The
 -- other side's release then counts.
 click("p" .. rid, true); click("p" .. rid, false)
