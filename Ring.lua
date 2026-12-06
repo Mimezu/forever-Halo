@@ -52,6 +52,8 @@ centerText:SetJustifyV("MIDDLE")
 centerText:SetWordWrap(true)
 if centerText.SetMaxLines then centerText:SetMaxLines(3) end
 local centerBase = { file = nil, size = 12, flags = nil }
+-- Fallbacks for a style without its own (shared, never written).
+local SHADOW, OFFSET, COUNT_OFFSET = { 0, 0, 0, 1 }, { 1, -1 }, { 3, -2 }
 
 local function StyleCenterText(skin, r)
     local c = skin.centerText or {}
@@ -64,7 +66,7 @@ local function StyleCenterText(skin, r)
     if type(c.color) == "function" then cr, cg, cb = c.color()
     elseif c.color then cr, cg, cb = c.color[1], c.color[2], c.color[3] end
     centerText:SetTextColor(cr, cg, cb)
-    local sh, off = c.shadow or { 0, 0, 0, 1 }, c.offset or { 1, -1 }
+    local sh, off = c.shadow or SHADOW, c.offset or OFFSET
     centerText:SetShadowColor(sh[1], sh[2], sh[3], sh[4] or 1)
     centerText:SetShadowOffset(off[1], off[2])
     -- The box fills the free space inside the icons (slots sit at the slot radius and
@@ -305,7 +307,7 @@ local function Layout()
             slot.icon:SetTexture(icon)
             slot.name = name
             slot.nested:SetShown(s.kind == "ring")
-            local co = skin.countOffset or { 3, -2 }
+            local co = skin.countOffset or COUNT_OFFSET
             slot.count:ClearAllPoints()
             slot.count:SetPoint("BOTTOMRIGHT", slot.icon, "BOTTOMRIGHT", co[1], co[2])
             slot.key:SetFontObject(skin.keyFont or "NumberFontNormalSmallGray")
@@ -394,8 +396,7 @@ local function HideTooltip()
 end
 local function ShowTooltip(i)
     local s = state.slices and state.slices[i]
-    local ringData = H.GetRing(state.rid)
-    if not (s and ringData and ringData.tooltips) then HideTooltip(); return end
+    if not (s and state.tooltips) then HideTooltip(); return end
     GameTooltip:SetOwner(anchor, "ANCHOR_NONE")
     GameTooltip:ClearAllPoints()
     GameTooltip:SetPoint("LEFT", ring, "CENTER", state.radius + 34, 0)
@@ -485,6 +486,7 @@ local function Load(rid)
     Layout()
     local ringData = H.GetRing(rid)
     state.ringName = ringData and ringData.name or nil
+    state.tooltips = ringData and ringData.tooltips or nil   -- (read once here, not on every pick)
     SetCenterName(H.Option("labels") and state.ringName or "")
 end
 
@@ -592,6 +594,10 @@ end)
 -- on and hides it: the camera and walking are unchanged. A ring opened in combat shows it
 -- (camera held); closing the ring hides it again (camera back). After the fight Halo
 -- switches it off and shows it, as Blizzard had it.
+--
+-- Fragile on purpose: this writes into a Blizzard table (the slot's func) and shows, hides and
+-- switches a Blizzard frame. It is the combat camera hold, so it stays; re-check it after each
+-- client patch (still unprotected, same slots), and never use it while the frame is protected.
 local axis = _G.inputBindingAxisListener
 -- nil = handled: a tilted camera stick stops here. The return to centre is NOT handled, so
 -- the engine sees the stick released; claiming the centre event too left the camera stuck
@@ -713,6 +719,7 @@ local function HoldCamera()
     if not H.Option("holdCamera") then return "off in Options" end
     if not GamepadPresent() then return "no gamepad detected" end
     if not AxisUsable() then return "no Blizzard listener" end
+    if axis.IsProtected and axis:IsProtected() then return "Blizzard listener protected" end
     if BlizzardUsesAxis() then return "Blizzard is using its stick listener" end
     if not AxisOn() and not InCombatLockdown() then
         pcall(axis.EnableGamePadStick, axis, true)   -- switched on only while a ring is open
@@ -785,6 +792,7 @@ local function ReleaseAxis()
     axisHeldSide = nil
     axisHeld = false
     if not wasHeld or not AxisUsable() or BlizzardUsesAxis() then return false end
+    if axis.IsProtected and axis:IsProtected() then return false end   -- (as HoldCamera)
     if InCombatLockdown() then
         -- Switching it off is blocked in combat. Hide it instead (no stick input): the camera
         -- comes back, and the listener stays on for the next ring of this fight.

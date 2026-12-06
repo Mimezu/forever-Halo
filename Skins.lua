@@ -304,17 +304,20 @@ S.list.D = {
         local all = { runes, runes2, runes3 }
         for i = 1, N do all[#all + 1] = glows[i]; all[#all + 1] = boosts[i] end
         for _, tex in ipairs(all) do Smooth(tex) end
+        -- (built once: Layout runs on every ring open)
+        local circles, glowPairs = { runes, runes2, runes3 }, {}
+        for i = 1, N do glowPairs[i] = { glows[i], boosts[i] } end
         local t = 0
         return {
             textures = all,
             Layout = function(_, r)
-                for _, tex in ipairs({ runes, runes2, runes3 }) do
+                for _, tex in ipairs(circles) do
                     tex:SetSize(2 * r + 110, 2 * r + 110)
                     RuneTint(tex, 1)
                 end
                 for i = 1, N do
                     local d = 2 * r + 60 + 2 * SPREAD[i]
-                    for _, tex in ipairs({ glows[i], boosts[i] }) do
+                    for _, tex in ipairs(glowPairs[i]) do
                         tex:SetSize(d, d)
                         RuneTint(tex, 1)
                     end

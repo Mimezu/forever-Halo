@@ -100,7 +100,10 @@ function H.WindowKeyCap(parent, width, height)
     button:SetScript("OnHide", function(self) if capturing == self then self:StopCapture() end end)
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp", "Button4Up", "Button5Up")
     button:Update()
-    H.On("options", function() button:Update() end)
+    -- Kept current while it can be seen, and when it shows (each option change used to read the
+    -- binding for every keycap, hidden ones too, many times a second while dragging a colour).
+    button:HookScript("OnShow", function(self) self:Update() end)
+    H.On("options", function() if button:IsVisible() then button:Update() end end)
     return button
 end
 function H.StopWindowKeyCapture()
@@ -226,7 +229,7 @@ local function SettingsPage()
     check:SetScript("OnClick", function(self) H.SetMinimapShown(self:GetChecked() == true) end)
     local function Update() check:SetChecked(H.MinimapShown()); key:Update() end
     panel:SetScript("OnShow", Update)
-    H.On("options", Update)
+    H.On("options", function() if panel:IsVisible() then Update() end end)
     return panel
 end
 

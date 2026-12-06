@@ -360,7 +360,12 @@ end
 
 local function ClosePopup()
     ClosePopupFrom(1)
-    if popup.catcher then popup.catcher:Hide() end
+    if popup.catcher then
+        popup.catcher:Hide()
+        -- Its keyboard goes off with it, so a menu opened in a fight (where the keyboard can't
+        -- be set) never swallows keys with what an earlier menu left on.
+        if not InCombatLockdown() then pcall(popup.catcher.EnableKeyboard, popup.catcher, false) end
+    end
     popup.open, popup.owner = false, nil
 end
 popup.Close = ClosePopup
@@ -437,7 +442,7 @@ local function PopupRow(panel, i)
     row.arrow = row:CreateTexture(nil, "ARTWORK")
     row.arrow:SetSize(10, 10)
     row.arrow:SetPoint("RIGHT", -6, 0)
-    if C_Texture.GetAtlasInfo("common-icon-forwardarrow") then row.arrow:SetAtlas("common-icon-forwardarrow") end
+    if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("common-icon-forwardarrow") then row.arrow:SetAtlas("common-icon-forwardarrow") end
     row.line = row:CreateTexture(nil, "ARTWORK")
     row.line:SetPoint("LEFT", 8, 0); row.line:SetPoint("RIGHT", -8, 0)
     row.line:SetHeight(1)
@@ -848,7 +853,7 @@ local function RingList(page, x, y, w, h, o)
         row.arrow = row:CreateTexture(nil, "ARTWORK")
         row.arrow:SetSize(12, 12)
         row.arrow:SetPoint("LEFT", 6, 0)
-        if C_Texture.GetAtlasInfo("common-icon-forwardarrow") then row.arrow:SetAtlas("common-icon-forwardarrow") end
+        if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("common-icon-forwardarrow") then row.arrow:SetAtlas("common-icon-forwardarrow") end
         row.folder = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
         row.folder:SetPoint("LEFT", row.arrow, "RIGHT", 6, 0)
         row.folder:SetPoint("RIGHT", -30, 0)
@@ -1127,6 +1132,11 @@ local function RingCanvas(parent, x, y, w, h, o)
         spin.snap = math.floor(spin.offset / step + 0.5) * step
     end)
     spinner:SetScript("OnUpdate", function(_, elapsed)
+        -- Idle (not turning or snapping, the glow gone, the cursor elsewhere): nothing to draw.
+        if not spin.on and not spin.snap and (spin.glow or 0) < 0.002 and not spinner:IsMouseOver() then
+            if spin.glow and spin.glow ~= 0 then spin.glow = 0; rim:SetAlpha(0) end
+            return
+        end
         local glow = (spin.on and 0.14) or ((OnRing() and spinner:IsMouseOver() and not drag.from) and 0.07) or 0
         rim:SetSize(2 * layout.sr + 70, 2 * layout.sr + 70)
         spin.glow = (spin.glow or 0) + (glow - (spin.glow or 0)) * math.min(1, elapsed * 10)
@@ -1719,7 +1729,8 @@ local function BuildStyles(page)
                 local before = { c[1], c[2], c[3] }
                 local function Apply(r, g, b)
                     H.SetOption("runeCustom", { r, g, b })
-                    H.SetOption("runeColor", "custom")
+                    -- (once: a drag calls this many times a second, and each set redraws)
+                    if H.Option("runeColor") ~= "custom" then H.SetOption("runeColor", "custom") end
                 end
                 ColorPickerFrame:SetupColorPickerAndShow({
                     r = c[1], g = c[2], b = c[3], hasOpacity = false,
@@ -1755,7 +1766,7 @@ local function BuildStyles(page)
             shine:SetBlendMode("ADD"); shine:SetVertexColor(1, 1, 1, 0.25)
             local rim = gem:CreateTexture(nil, "OVERLAY")
             rim:SetPoint("CENTER"); rim:SetSize(26, 26)
-            if C_Texture.GetAtlasInfo("ChallengeMode-AffixRing-Sm") then rim:SetAtlas("ChallengeMode-AffixRing-Sm")
+            if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("ChallengeMode-AffixRing-Sm") then rim:SetAtlas("ChallengeMode-AffixRing-Sm")
             else rim:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask"); rim:SetVertexColor(0.8, 0.65, 0.3, 1) end
             local hover = gem:CreateTexture(nil, "HIGHLIGHT")
             hover:SetPoint("CENTER"); hover:SetSize(26, 26)
@@ -2181,7 +2192,7 @@ local function Build()
 
     -- Same size as Forever Names' side tabs (90% of Blizzard's), so both windows match.
     local TAB_SCALE = 0.9
-    local tabInfo = C_Texture.GetAtlasInfo("common-sidetab")
+    local tabInfo = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("common-sidetab")
     local tabWidth, tabHeight = tabInfo and tabInfo.width or 43, tabInfo and (tabInfo.height - 5) or 55
     for i, info in ipairs(PAGES) do
         local tab = CreateFrame("Button", nil, frame)
