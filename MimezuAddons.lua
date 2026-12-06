@@ -36,6 +36,7 @@ lib.LIST = {
 	{ key = "mementos", addon = "MapMementos", slash = "MAPMEMENTOS" },
 	{ key = "looks", addon = "WardrobeTimeCapsule", slash = "WARDROBETIMECAPSULE" },
 	{ key = "graphicslab", addon = "GraphicsLab", slash = "GRAPHICSLAB" },
+	{ key = "horizon", addon = "Horizon", slash = "HORIZON" },
 }
 local BY_KEY = {}
 for _, e in ipairs(lib.LIST) do BY_KEY[e.key] = e end
