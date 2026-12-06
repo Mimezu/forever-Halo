@@ -47,7 +47,6 @@ end
 S.Tex = Tex
 
 local function Ease(t) t = 1 - t; return 1 - t * t * t end
-local function Clamp(v) return v < 0 and 0 or (v > 1 and 1 or v) end
 local function Back(t) -- ease out with a small overshoot
     local c = 1.7
     t = t - 1
@@ -60,12 +59,6 @@ local ANIM = {
     bloom = function(p)
         local e = Ease(p)
         return 0.72 + 0.28 * e, 0, e
-    end,
-    deal = function(p)
-        return 1, 0, Clamp(p * 4), function(i, n)
-            local q = Clamp((p - (i - 1) / n * 0.55) / 0.45)
-            return q, 0.55 + 0.45 * Ease(q)
-        end
     end,
     sweep = function(p)
         local e = Ease(p)

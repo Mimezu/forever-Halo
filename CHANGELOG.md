@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.52 — 2026-12-06
+
+- **Lighter rebuilds.** Loot, gear, zone and mount changes keep the last mount and pet lists; keyboard chords stop rebinding every key
+- **Pole swap** reads the bags only when they change
+- Rune colour drag, Rings tab and window keys do less while idle
+- A menu opened in a fight no longer swallows keys
+
 ## 0.9.51 — 2026-12-06
 
 - **Stick released: Use catches quick let-goes again.** A release with the stick still reading as out now counts as letting go unless the stick sits on a slice border (hesitating or turning)

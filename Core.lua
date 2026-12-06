@@ -4,7 +4,7 @@
 local ADDON, H = ...
 Halo = H
 
-H.version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version") or "0.9.32"
+H.version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version") or "0.9.52"
 H.MAX_SLICES = 12
 
 local DEFAULT_OPTIONS = {
@@ -375,7 +375,6 @@ events:SetScript("OnEvent", function(_, event, arg1)
         end
         if H.debug then H.Log("login / reload (debug on) | Halo " .. tostring(H.version)) end
         H.Fire("login")
-        if H.migrationNote then H.Print(H.migrationNote); H.migrationNote = nil end
         if not H.db.welcomed then
             H.db.welcomed = true
             H.Print("/halo to set up rings")
