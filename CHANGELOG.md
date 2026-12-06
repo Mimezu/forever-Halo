@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.51 — 2026-12-06
+
+- **Stick released: Use catches quick let-goes again.** A release with the stick still reading as out now counts as letting go unless the stick sits on a slice border (hesitating or turning)
+
 ## 0.9.50 — 2026-12-06
 
 - **Stick released: Use no longer fires while you hold the stick.** Hesitating on the border of two slices used one; now only letting go uses. If a let-go is ever missed, A uses the slice

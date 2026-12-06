@@ -403,18 +403,22 @@ header:WrapScript(button, "OnClick", [[
         local s = st and st.sticks and st.sticks[OPT.stick]
         local len, x, y = s and s.len or 0, s and s.x or 0, s and s.y or 0
         -- Use on release (option): use the slice the stick pointed at once it is let go.
-        -- A release only counts as letting go when the stick is no longer out at the rim.
-        -- With the stick still out (0.9+), a direction let go is the stick turning around the
-        -- edge, or a key flickering at the edge of its zone while the thumb rests or hesitates
-        -- on a slice: never a use. (Seen in game: hovering on the border of two slices sent
-        -- such releases at full tilt, and the slice was used without letting go.)
+        -- A direction is let go in two ways, and where the stick points tells them apart:
+        --   sideways  the stick is still out (0.9+) and sits at the edge of that direction's
+        --             zone (55+ degrees off it): turning around the edge, or a key
+        --             flickering on the border of two slices while the thumb rests or
+        --             hesitates there. Still pointing: never a use. (Seen in game: every
+        --             such release read 60-65 degrees off, at full tilt.)
+        --   let go    the stick is back toward the middle, or still reads as out and well
+        --             inside that direction (the reading lags the key: a quick let-go).
         -- The game sends only ONE release per press when two directions are held (a
         -- diagonal), so the first release on the way back to the middle decides.
         -- If no release comes when the stick is let go, the ring stays open on the slice:
         -- A uses it, B cancels.
         -- The key release is a real input, so the button can still cast or use an item
         -- here, in combat too.
-        local pointing = not down and len >= 0.9
+        local along = dir == "u" and y or dir == "d" and -y or dir == "l" and -x or x
+        local pointing = not down and len >= 0.9 and along < 0.57 * len
         if down then
             aimHeld[dir], aimArmed = true, true
         else
