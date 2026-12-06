@@ -1945,3 +1945,82 @@ do
 end
 
 print(("Halo smoke (with audit checks): %d checks passed"):format(assertions))
+
+-- 2026-12-06 pass: kept scans and quiet rebuilds ----------------------------------------------------
+do
+    padUI, combat = false, false
+    -- Mounts: loot, a zone or a mount change rebuild with the last journal scan; other changes read it again.
+    local reads = 0
+    C_MountJournal = {
+        GetMountIDs = function() return { 1, 2 } end,
+        GetMountInfoByID = function(id)
+            reads = reads + 1
+            return id == 1 and "Horse" or "Wolf", id, 1, false, true, nil, true, nil, nil, false, true
+        end,
+    }
+    local travel = H.NewRing("Kept travel")
+    travel.slices = { { kind = "auto", source = "mounts" } }
+    H.Changed("kept scans"); advance(1)
+    check(#H.live[travel.id] == 2 and H.live[travel.id][1].name == "Horse", "mounts listed")
+    local after = reads
+    local bagReads, realInfo = 0, C_Container.GetContainerItemInfo
+    C_Container.GetContainerItemInfo = function(...) bagReads = bagReads + 1; return realInfo(...) end
+    H.RequestCompile(true); advance(1)                        -- a zone or mount change
+    check(reads == after and bagReads == 0, "a zone change: the journal and bags are not read again")
+    check(#H.live[travel.id] == 2 and H.live[travel.id] ~= nil, "and the mounts still show")
+    bags[0][#bags[0] + 1] = { itemID = 5512, quality = 1 }    -- loot: a healthstone
+    H.ForgetScans("bags"); H.RequestCompile(true); advance(1)
+    check(reads == after and bagReads > 0, "loot: the bags are read again, the journal is not")
+    check(H.live[1][1].itemID == 5512, "loot: the new item shows")
+    table.remove(bags[0]); H.ForgetScans("bags")
+    C_Container.GetContainerItemInfo = realInfo
+    H.RequestCompile(); advance(1)                            -- anything else
+    check(reads == after + 2, "other changes read the journal again")
+    H.live[travel.id][1].name = "Changed"
+    H.RequestCompile(true); advance(1)
+    check(H.live[travel.id][1].name == "Horse", "each build gets new slices (a kept scan is never shared)")
+    H.DeleteRing(travel.id); C_MountJournal = nil
+    H.Changed("kept scans"); advance(1)
+
+    -- Keyboard chord (second key F, through HaloRelay): rebuilds no longer rebind every key.
+    local base = H.NewRing("Chord base"); base.padKey = "PADRSTICK"
+    base.slices = { { kind = "emote", token = "wave" } }
+    local chord = H.NewRing("Chord F"); chord.padKey = "PADRSTICK+F"
+    chord.slices = { { kind = "emote", token = "bow" } }
+    H.Changed("relay"); advance(1)
+    check(overrides[binds]["F"] == "HaloRelay:F", "the chord's second key runs through the relay")
+    local realSet, sets = SetOverrideBindingClick, 0
+    SetOverrideBindingClick = function(...) sets = sets + 1; return realSet(...) end
+    H.Changed("relay again"); advance(1)
+    check(sets == 0, "an unchanged build rebinds nothing: " .. sets)
+    -- Another addon puts its button on F: the next build wraps it (F first, then that button).
+    ActionButton3 = CreateFrame("Button", "ActionButton3")
+    bindOrder["F"], bindTop["F"] = "OtherAddon", "CLICK ActionButton3:LeftButton"
+    H.Changed("relay taken"); advance(1)
+    check(sets > 0 and bindTop["F"] == "CLICK HaloRelay:F", "a build takes a lost relay key back")
+    check(HaloRelay.attributes["*macrotext-F"] == "/click ActionButton3 LeftButton", "F passes the other button on")
+    sets = 0
+    H.Changed("relay kept"); advance(1)
+    check(sets == 0 and HaloRelay.attributes["*macrotext-F"] == "/click ActionButton3 LeftButton", "and keeps it, quietly")
+    SetOverrideBindingClick = realSet
+    -- The chord ring gone: F is let go and the relay forgets what F did.
+    H.DeleteRing(chord.id); advance(1)
+    check(overrides[binds]["F"] == nil and HaloRelay.attributes["*macrotext-F"] == nil
+        and HaloRelay.attributes["*type-F"] == nil, "chord gone: F unbound, relay attributes cleared")
+    keyBinds["F"] = nil
+    H.DeleteRing(base.id); H.Changed("relay"); advance(1)
+
+    -- A build asked for while a ring is open runs when it closes (no polling meanwhile).
+    local ring = H.NewRing("Wait"); ring.key = "F8"
+    ring.slices = { { kind = "emote", token = "wave" } }
+    H.Changed("wait"); advance(1)
+    click("r" .. ring.id, true); click("r" .. ring.id, false)
+    local runs = H.compileInfo.runs
+    ring.slices[2] = { kind = "emote", token = "bow" }
+    H.Changed("wait"); advance(5)
+    check(H.compileInfo.runs == runs + 1 and H.compileInfo.waiting and env.RINGS[ring.id].n == 1, "open: one try, then it waits")
+    click("close", true); advance(1)
+    check(env.RINGS[ring.id].n == 2 and not H.compileInfo.waiting, "closed: built")
+    H.DeleteRing(ring.id); H.Changed("wait"); advance(1)
+end
+print(("Halo smoke (2026-12-06 pass): %d checks passed"):format(assertions))

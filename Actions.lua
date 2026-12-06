@@ -572,12 +572,37 @@ end
 
 -- Auto expansion -------------------------------------------------------------------------------
 
+-- The last bag, mount and pet scans, kept between rebuilds until something they read may have
+-- changed: H.RequestCompile forgets them all unless its caller knows better (loot forgets only
+-- the bags; a zone or mount change keeps all three). Item data arriving forgets the bags, a
+-- favourite or a companion change the journals, so the next rebuild reads them again.
+local bagScan, mountScan, petScan
+function H.ForgetScans(domain)
+    if domain == nil or domain == "bags" then bagScan = nil end
+    if domain == nil or domain == "mounts" then mountScan = nil end
+    if domain == nil or domain == "pets" then petScan = nil end
+end
+local scanEvents = CreateFrame("Frame")
+for _, event in ipairs({ "GET_ITEM_INFO_RECEIVED", "COMPANION_LEARNED", "COMPANION_UNLEARNED", "COMPANION_UPDATE" }) do
+    pcall(scanEvents.RegisterEvent, scanEvents, event)
+end
+scanEvents:SetScript("OnEvent", function(_, event)
+    if event == "GET_ITEM_INFO_RECEIVED" then H.ForgetScans("bags")
+    else H.ForgetScans("mounts"); H.ForgetScans("pets") end
+end)
+if C_MountJournal and C_MountJournal.SetIsFavorite then
+    pcall(hooksecurefunc, C_MountJournal, "SetIsFavorite", function() H.ForgetScans("mounts") end)
+end
+if C_PetJournal then
+    for _, method in ipairs({ "SetFavorite", "SetCustomName" }) do
+        if C_PetJournal[method] then pcall(hooksecurefunc, C_PetJournal, method, function() H.ForgetScans("pets") end) end
+    end
+end
+
 -- Usable consumables in the bags: { itemID, subclass, order }, one entry per item. A rebuild
 -- expands every ring in one go, so the bags are read once per rebuild, not once per list.
-local bagScan, bagScanTime
 local function ScanBags()
-    local now = GetTime()
-    if bagScan and bagScanTime == now then return bagScan end
+    if bagScan then return bagScan end   -- (kept: nothing it reads has changed, see H.ForgetScans)
     local out, seen = {}, {}
     if C_Container and C_Container.GetContainerNumSlots then
         for bag = 0, (NUM_BAG_SLOTS or 4) do
@@ -602,7 +627,7 @@ local function ScanBags()
             end
         end
     end
-    bagScan, bagScanTime = out, now
+    bagScan = out
     return out
 end
 
@@ -668,33 +693,50 @@ local function Bandage(placed)
     return id and { { kind = "item", itemID = id, auto = true } } or {}
 end
 
-local function Mounts(limit)
-    local out, all = {}, {}
-    local ids = C_MountJournal and Call(C_MountJournal.GetMountIDs)
-    for _, id in ipairs(ids or {}) do
-        -- (one journal read per mount: the same test as MountOwned)
-        local name, _, _, _, _, isFavorite, isCollected, hideOnChar = MountInfo(id)
-        if isCollected and name ~= nil and hideOnChar ~= true then
-            local s = { kind = "mount", mountID = id, auto = true, name = name }
-            if isFavorite then out[#out + 1] = s else all[#all + 1] = s end
-        end
+-- The first `limit` of a scan, as new slices (the scan itself is kept, see H.ForgetScans).
+local function Take(scan, limit, kind, idField)
+    local out = {}
+    for i = 1, math.min(limit, #scan) do
+        out[i] = { kind = kind, [idField] = scan[i].id, auto = true, name = scan[i].name }
     end
-    if #out == 0 then out = all end
-    table.sort(out, function(a, b) return a.name < b.name end)
-    for i = limit + 1, #out do out[i] = nil end
     return out
 end
 
-local function Pets(limit)
-    local out = {}
-    local ids = C_PetJournal and Call(C_PetJournal.GetOwnedPetIDs)
-    for _, guid in ipairs(ids or {}) do
-        local name, _, isFavorite = PetInfo(guid)
-        if name and isFavorite then out[#out + 1] = { kind = "pet", petID = guid, auto = true, name = name } end
+-- Favourite mounts by name (none: all your mounts). An empty scan is not kept (the journal may
+-- not be loaded yet).
+local function Mounts(limit)
+    if not mountScan then
+        local out, all = {}, {}
+        local ids = C_MountJournal and Call(C_MountJournal.GetMountIDs)
+        for _, id in ipairs(ids or {}) do
+            -- (one journal read per mount: the same test as MountOwned)
+            local name, _, _, _, _, isFavorite, isCollected, hideOnChar = MountInfo(id)
+            if isCollected and name ~= nil and hideOnChar ~= true then
+                local s = { id = id, name = name }
+                if isFavorite then out[#out + 1] = s else all[#all + 1] = s end
+            end
+        end
+        if #out == 0 then out = all end
+        table.sort(out, function(a, b) return a.name < b.name end)
+        if #out == 0 then return {} end
+        mountScan = out
     end
-    table.sort(out, function(a, b) return a.name < b.name end)
-    for i = limit + 1, #out do out[i] = nil end
-    return out
+    return Take(mountScan, limit, "mount", "mountID")
+end
+
+local function Pets(limit)
+    if not petScan then
+        local out = {}
+        local ids = C_PetJournal and Call(C_PetJournal.GetOwnedPetIDs)
+        for _, guid in ipairs(ids or {}) do
+            local name, _, isFavorite = PetInfo(guid)
+            if name and isFavorite then out[#out + 1] = { id = guid, name = name } end
+        end
+        table.sort(out, function(a, b) return a.name < b.name end)
+        if #out == 0 then return {} end
+        petScan = out
+    end
+    return Take(petScan, limit, "pet", "petID")
 end
 
 -- The concrete slices a ring shows right now, in order. hideMissing drops the ones

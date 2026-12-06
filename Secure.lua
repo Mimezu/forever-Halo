@@ -740,6 +740,13 @@ local function ApplyRingKeys()
             end
         end
     end
+    -- A key no longer passed on: its relay attributes go too (the key is unbound below).
+    for key in pairs(before) do
+        if not (relayInfo[key] and relayInfo[key].macro) then
+            relay:SetAttribute("*type-" .. key, nil)
+            relay:SetAttribute("*macrotext-" .. key, nil)
+        end
+    end
     for key in pairs(bound) do if not want[key] then BindKey(key) end end
     for key, w in pairs(want) do BindKey(key, w[1], w[2]) end
     return count
@@ -752,7 +759,8 @@ local function PanelKeysChanged()
         if (PanelUses(key) ~= nil) ~= (yielded[key] ~= nil) then changed = true; break end
     end
     if not changed then return end
-    H.OutOfCombat("ringKeys", function()
+    -- (its own job name: one shared with ReassertRingKeys was replaced by that one in combat)
+    H.OutOfCombat("panelRingKeys", function()
         local count = ApplyRingKeys()
         if H.debug then
             local names = {}
@@ -784,7 +792,7 @@ H.HookBindingStack = HookBindingStack   -- (tests)
 local reassertQueued = false
 local function ReassertRingKeys()
     reassertQueued = false
-    H.OutOfCombat("ringKeys", function()
+    H.OutOfCombat("reassertRingKeys", function()
         -- Only when Blizzard really took one (every rebind makes the game update all bars).
         local taken
         for key, click in pairs(ringBindings) do
@@ -809,7 +817,10 @@ end)
 -- The last build's restricted script and ring keys. Loot, mounts and zones recompile with
 -- nothing changed; skip the rebind (it refreshes every bar) and the re-execute then.
 local lastScript, lastKeySig, lastBound = nil, nil, 0
-function H.ForgetCompile() lastScript, lastKeySig = nil, nil end
+function H.ForgetCompile()
+    lastScript, lastKeySig = nil, nil
+    if H.ForgetScans then H.ForgetScans() end   -- (/halo rebuild reads the bags and journals again)
+end
 
 local function KeySignature()
     local list = {}
@@ -819,9 +830,30 @@ local function KeySignature()
     return table.concat(list, ";")
 end
 
+-- A chord's second key (relay) that ApplyRingKeys would now write differently: a panel took or
+-- gave it back, another binding is on top, or the action it passes on reads otherwise (the
+-- ActionButtonUseKeyDown setting). One not passed on yet is looked at again on every build.
+local function RelayKeysStale()
+    for key in pairs(relayKeys) do
+        if not ringBindings[key] then
+            local info = relayInfo[key]
+            if PanelUses(key) then
+                if info then return true end
+            elseif not (info and info.macro) then
+                return true
+            elseif not GetBindingAction or GetBindingAction(key, true) ~= "CLICK HaloRelay:" .. key
+                or ClickFor(info.action) ~= info.macro then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 -- Same test as PanelKeysChanged and ReassertRingKeys: rebind only when something moved.
+-- (Keyboard chords used to rebind on every build: each rebind updates every action bar.)
 local function RingKeysStale(keySig)
-    if keySig ~= lastKeySig or next(relayKeys) ~= nil then return true end
+    if keySig ~= lastKeySig or RelayKeysStale() then return true end
     for key, click in pairs(ringBindings) do
         if (PanelUses(key) ~= nil) ~= (yielded[key] ~= nil) then return true end
         if not yielded[key] and (not GetBindingAction or GetBindingAction(key, true) ~= "CLICK HaloButton:" .. click) then
@@ -839,10 +871,10 @@ end
 
 function H.Compile()
     if InCombatLockdown() then H.OutOfCombat("compile", H.RunCompile); return end
-    -- Never swap a ring's contents while it is open: what you see is what you use.
+    -- Never swap a ring's contents while it is open: what you see is what you use. The build
+    -- waits for the ring to close (see the "close" listener below), not on a timer.
     if H.RingIsOpen() then
         H.compileInfo.waiting = true
-        C_Timer.After(0.5, H.RequestCompile)
         return
     end
     H.compileInfo.waiting = nil
@@ -1053,6 +1085,10 @@ local function WarnConflicts()
 end
 -- Other addons often rebind right after login or a form change; look a moment later.
 H.On("compiled", function() C_Timer.After(2, WarnConflicts) end)
+-- A build that waited for the open ring: once it closes.
+H.On("close", function()
+    if H.compileInfo.waiting then H.RequestCompile(true) end
+end)
 
 -- Interface style, UI scale and Blizzard's own gamepad bindings all change what we need.
 local watch = CreateFrame("Frame")
@@ -1063,7 +1099,8 @@ for _, event in ipairs({ "INPUT_DEVICE_INTERFACE_TRANSITION", "UI_SCALE_CHANGED"
 end
 watch:SetScript("OnEvent", function(_, event)
     if not H.db then return end
-    H.RequestCompile()
+    -- (none of these change the bags or the mount and pet journals: their last scans stay)
+    H.RequestCompile(true)
     if event == "INPUT_DEVICE_INTERFACE_TRANSITION" then
         -- Blizzard installs its gamepad bindings during the switch; bind again after it.
         C_Timer.After(1, H.RequestCompile)

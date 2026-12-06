@@ -336,8 +336,12 @@ function H.RunCompile()
 end
 
 -- Compile throttle: many bag/spell events arrive in bursts.
+-- keepScans: the caller knows nothing an automatic list reads has changed (zone, mount display,
+-- UI scale...), so the last bag, mount and pet scans stay (Actions.lua). Any other request
+-- (rings edited, options, other addons) reads them all again, as every build used to.
 local compileQueued = false
-function H.RequestCompile()
+function H.RequestCompile(keepScans)
+    if keepScans ~= true and H.ForgetScans then H.ForgetScans() end
     if compileQueued then return end
     compileQueued = true
     C_Timer.After(0.2, function()
@@ -394,8 +398,15 @@ for _, event in ipairs({ "BAG_UPDATE_DELAYED", "SPELLS_CHANGED", "LEARNED_SPELL_
     "EQUIPMENT_SETS_CHANGED", "UPDATE_MACROS", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED" }) do
     pcall(contentEvents.RegisterEvent, contentEvents, event)
 end
-contentEvents:SetScript("OnEvent", function()
-    if H.db then H.RequestCompile() end
+-- Loot and gear change the bags only: the mount and pet journals' last scans stay. Anything
+-- else here (spells, collections, level) reads everything again.
+local BAGS_ONLY = { BAG_UPDATE_DELAYED = true, PLAYER_EQUIPMENT_CHANGED = true, EQUIPMENT_SETS_CHANGED = true,
+    UPDATE_MACROS = true }
+contentEvents:SetScript("OnEvent", function(_, event)
+    if not H.db then return end
+    if not BAGS_ONLY[event] then H.RequestCompile(); return end
+    if H.ForgetScans then H.ForgetScans("bags") end
+    H.RequestCompile(true)
 end)
 
 -- Slash -------------------------------------------------------------------------------------
