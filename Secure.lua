@@ -46,6 +46,10 @@ header:Execute([[
     -- held when the ring opens (R2 held, then R3) stays the game's own until it is let go:
     -- its release must reach the game (Blizzard's R2 bar would stay on its R2 page).
     PADIDX, gameHeld = newtable(), newtable()
+    -- Gamepad Companion's actions on a ring key's trigger layers Halo has no ring for
+    -- ("p<id>" -> layer -> macro): hold L2 + R2, press R3 runs Companion's, not R2's ring.
+    -- PADLT / PADRT: the triggers' indexes in GetGamePadState().buttons.
+    PASS, PADLT, PADRT = newtable(), nil, nil
     active, sticky, held, cx, cy = nil, false, nil, 0.5, 0.5
     -- The pointing stick's direction keys held right now (u, d, l, r), whether the stick
     -- pointed while this ring was open (a release only counts after that), the furthest
@@ -281,6 +285,25 @@ header:Execute([[
 
 header:WrapScript(button, "OnClick", [[
     local b = button
+    -- A ring key pressed on a trigger layer Companion has an action for and Halo no ring:
+    -- Companion's action, at the press (as a slice used on the press)
+    local pass = down and not active and PASS[b]
+    if pass then
+        local st = GetGamePadState()
+        local bt = st and st.buttons
+        local lt = bt and PADLT and bt[PADLT] and true or false
+        local rt = bt and PADRT and bt[PADRT] and true or false
+        local layer = (lt and rt and "both") or (lt and "lt") or (rt and "rt")
+        local text = layer and pass[layer]
+        if text then
+            for k = 1, #ATTRS do self:SetAttribute(ATTRS[k], nil) end
+            self:SetAttribute("type", "macro")
+            self:SetAttribute("macrotext", text)
+            self:SetAttribute("useOnKeyDown", true)
+            lastInput = b .. " " .. layer
+            return "LeftButton"
+        end
+    end
     -- A gamepad chord's second button already held (hold R2, press R3): read from the pad
     -- itself at the press, so the second button stays the game's own (R2's bar keeps working)
     local ps = PADSECONDS[b]
@@ -837,8 +860,22 @@ function H.Compile()
             Q(o.numberKeys == true), Q(o.padMode == "tap"),
             Q(H.StickRelease() == "use"), Q(o.stick == "left" and "PADLSTICK" or "PADRSTICK")),
         "local r, s",
-        "wipe(SECONDS); wipe(PADSECONDS); wipe(PADIDX)",
+        "wipe(SECONDS); wipe(PADSECONDS); wipe(PADIDX); wipe(PASS)",
     }
+    local function PadIndexOf(key)
+        local index = C_GamePad and C_GamePad.ButtonBindingToIndex and C_GamePad.ButtonBindingToIndex(key)
+        return index and index + 1 or nil
+    end
+    lines[#lines + 1] = ("PADLT, PADRT = %s, %s"):format(tostring(PadIndexOf("PADLTRIGGER") or "nil"),
+        tostring(PadIndexOf("PADRTRIGGER") or "nil"))
+    -- Gamepad Companion's macro for a pad key on a trigger layer (nil: none, or not a plain one)
+    local gpc = _G.GamepadCompanionAPI
+    local function CompanionMacro(key, layer)
+        if type(gpc) ~= "table" or type(gpc.PadLayerMacro) ~= "function" then return nil end
+        local ok, text = pcall(gpc.PadLayerMacro, key, layer)
+        return ok and type(text) == "string" and text ~= "" and text or nil
+    end
+    H.passInfo = {}   -- "p<id>" -> layer -> macro (status, tests)
     -- Every pad button an open ring may bind (confirm, back, layer buttons): its pad index.
     wipe(padIndex)
     local function AddPadIndex(key)
@@ -890,6 +927,21 @@ function H.Compile()
             lines[#lines + 1] = "r.confirm = newtable(" .. table.concat(confirm, ",") .. ")"
             if padKey ~= "PAD2" and key ~= "PAD2" then lines[#lines + 1] = 'r.padCancel = "PAD2"' end
             local layers = padKey and chords[padKey]
+            -- Trigger layers without a ring of ours: Companion's action on this key, if any
+            if padKey and padKey:match("^PAD") then
+                local own = layers or {}
+                local skip = { lt = own.PADLTRIGGER, rt = own.PADRTRIGGER }
+                local click, first = "p" .. ring.id, true
+                for _, layer in ipairs({ "lt", "rt", "both" }) do
+                    local text = not skip[layer] and CompanionMacro(padKey, layer)
+                    if text then
+                        if first then lines[#lines + 1] = ("PASS[%s] = newtable()"):format(Q(click)); first = false end
+                        lines[#lines + 1] = ("PASS[%s][%s] = %s"):format(Q(click), Q(layer), Q(text))
+                        H.passInfo[click] = H.passInfo[click] or {}
+                        H.passInfo[click][layer] = text
+                    end
+                end
+            end
             if layers then
                 lines[#lines + 1] = "r.layers = newtable()"
                 for second, cid in pairs(layers) do

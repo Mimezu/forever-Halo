@@ -1042,6 +1042,45 @@ do
     H.SetOption("padMode", "hold"); H.DeleteRing(layer.id); advance(1); advance(1)
 end
 
+-- Gamepad Companion's trigger layers on a ring key: a layer Halo has no ring for (L2 + R2)
+-- runs Companion's macro at the press; R2 alone still opens the R2 chord ring.
+do
+    local chordRing = H.NewRing("R2 chord")
+    chordRing.padKey = spells.padKey .. "+PADRTRIGGER"
+    chordRing.slices = { { kind = "emote", token = "bow" } }
+    local asked = {}
+    GamepadCompanionAPI = { PadLayerMacro = function(key, layer)
+        asked[#asked + 1] = key .. " " .. layer
+        if key ~= spells.padKey then return nil end
+        return ({ both = "/cast Both", rt = "/cast RT", lt = "/cast LT" })[layer]
+    end }
+    H.Changed("pass"); advance(1)
+    local p = "p" .. rid
+    check(env.PASS[p] and env.PASS[p].both == "/cast Both", "pass: L2 + R2 goes to Companion")
+    check(env.PASS[p].lt == "/cast LT", "pass: L2 alone goes to Companion (no L2 ring)")
+    check(env.PASS[p].rt == nil, "pass: R2 stays the chord ring's")
+    padButtons[7], padButtons[8] = true, true
+    check(click(p, true) == "LeftButton" and env.active == nil, "pass: L2 + R2 + key runs Companion's, no ring")
+    check(button.attributes.type == "macro" and button.attributes.macrotext == "/cast Both"
+        and button.attributes.useOnKeyDown == true, "pass: Companion's macro, at the press")
+    check(click(p, false) == false and env.active == nil, "pass: the release does nothing")
+    padButtons[7] = nil
+    click(p, true)
+    check(env.active == chordRing.id and env.layerRoot == rid, "pass: R2 alone still opens the chord ring")
+    click(p, false); click("close", true)
+    padButtons[8] = nil
+    click(p, true)
+    check(env.active == rid, "pass: no trigger: the ring")
+    -- (open ring: the ring's own key is the ring's, whatever is held)
+    padButtons[7], padButtons[8] = true, true
+    check(click(p, true) == false, "pass: an open ring keeps its key")
+    padButtons[7], padButtons[8] = nil, nil
+    click("close", true)
+    GamepadCompanionAPI = nil
+    H.DeleteRing(chordRing.id); H.Changed("pass"); advance(1); advance(1)
+    check(next(env.PASS) == nil, "pass: Companion gone, nothing passed")
+end
+
 -- Blizzard gamepad panels (crafting: R3 Set Amount): while a panel's binding set uses a
 -- ring's button, the ring lets it go; it takes it back when the panel closes.
 do

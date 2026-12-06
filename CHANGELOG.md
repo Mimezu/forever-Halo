@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.49 — 2026-12-06
+
+- **Gamepad Companion layers pass through.** L2 + R2 on a ring's button (R3) runs Companion's action there, not the R2 ring. Same for L2 or R2 when Halo has no ring for it
+
 ## 0.9.48 — 2026-12-03
 
 - **The ring shows the slice it uses.** With a pad on and the mouse: after the stick picked a slice, the ring highlighted the mouse's slice but used the stick's
